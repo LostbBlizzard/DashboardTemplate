@@ -1,0 +1,6 @@
+<form class="login-form" hx-post="{{.Mount}}/login" hx-swap="innerHTML" hx-target="#login-box">
+  <label>Admin password</label>
+  <input type="password" name="password" autocomplete="current-password">
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <button type="submit" class="btn primary">Sign in</button>
+</form>

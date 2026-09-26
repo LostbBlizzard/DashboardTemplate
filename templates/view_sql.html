@@ -1,0 +1,17 @@
+<div class="view-head">
+  <h1>SQL console</h1>
+</div>
+{{if .Locked}}
+<p class="muted">Sign in from the sidebar to run SQL.</p>
+{{else}}
+<form class="sql-form"
+      hx-post="{{.Mount}}/sql/run"
+      hx-target="#sql-result"
+      hx-swap="innerHTML">
+  <textarea name="sql" rows="6" placeholder="SELECT * FROM orders LIMIT 20;"></textarea>
+  <button type="submit" class="btn primary">Run</button>
+</form>
+<div id="sql-result" class="sql-result">
+  <p class="muted">Results appear here.</p>
+</div>
+{{end}}

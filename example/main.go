@@ -1,0 +1,108 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"math/rand"
+	"net/http"
+	"time"
+
+	dashboard "github.com/lostbit/dashboardtemplate"
+
+	_ "modernc.org/sqlite"
+)
+
+func main() {
+	dataDB, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		log.Fatal(err)
+	}
+	settingsDB, err := sql.Open("sqlite", "file:dashboard_settings.db?_pragma=busy_timeout(5000)")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	ctx := context.Background()
+	if _, err := dataDB.ExecContext(ctx, `
+		CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total REAL);
+		INSERT INTO orders (customer, total) VALUES ('Acme', 120.5), ('Globex', 89.0);
+	`); err != nil {
+		log.Fatal(err)
+	}
+
+	srv := &http.Server{Addr: ":8080"}
+
+	err = dashboard.MountDashboard(dashboard.Settings{
+		Server:        srv,
+		Name:          "Ops Dashboard",
+		AdminPassword: "secret",
+		Stats: []dashboard.DashStat{
+			{
+				Name:      "queue_depth",
+				Group:     "Workers",
+				Interval:  5 * time.Second,
+				GraphType: dashboard.GraphLine,
+				Callback: func(ctx context.Context) (dashboard.StatPoint, error) {
+					v := rand.Float64()*100 + float64(time.Now().Unix()%10)
+					return dashboard.StatPoint{Value: v, Label: "jobs"}, nil
+				},
+			},
+			{
+				Name:      "error_rate",
+				Group:     "Workers",
+				Interval:  10 * time.Second,
+				GraphType: dashboard.GraphNumber,
+				Callback: func(ctx context.Context) (dashboard.StatPoint, error) {
+					return dashboard.StatPoint{Value: rand.Float64() * 3, Label: "%"}, nil
+				},
+			},
+		},
+		Objects: []dashboard.SpreadsheetObject{
+			{
+				ID: "orders", Title: "Orders", Group: "data", Table: "orders", PageSize: 25,
+				Editable: true, PrimaryKey: "id",
+			},
+		},
+		Controls: []dashboard.DashControl{
+			{
+				ID: "refresh_cache", Label: "Refresh cache", Kind: dashboard.ControlButton,
+				Callback: func(ctx context.Context, v dashboard.ControlValue) error {
+					log.Println("cache refresh triggered")
+					return nil
+				},
+			},
+			{
+				ID: "workers", Label: "Worker count", Kind: dashboard.ControlSliderInt,
+				Min: 1, Max: 16, Step: 1,
+				Current: func(ctx context.Context) (dashboard.ControlValue, error) {
+					return dashboard.ControlValue{Int: 4}, nil
+				},
+				Callback: func(ctx context.Context, v dashboard.ControlValue) error {
+					log.Printf("set workers to %d", v.Int)
+					return nil
+				},
+			},
+			{
+				ID: "mode", Label: "Run mode", Kind: dashboard.ControlEnum,
+				Options: []string{"dry-run", "live"},
+				Current: func(ctx context.Context) (dashboard.ControlValue, error) {
+					return dashboard.ControlValue{String: "dry-run"}, nil
+				},
+				Callback: func(ctx context.Context, v dashboard.ControlValue) error {
+					log.Printf("mode -> %s", v.String)
+					return nil
+				},
+			},
+		},
+		DataDB:     dataDB,
+		SettingsDB: settingsDB,
+		MountPath:  "/dashboard",
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Println("http://localhost:8080/dashboard/  (admin password: secret)")
+	log.Fatal(srv.ListenAndServe())
+}

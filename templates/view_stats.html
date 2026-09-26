@@ -1,0 +1,23 @@
+<div class="view-head">
+  <h1>Overview</h1>
+</div>
+{{range .Groups}}
+<section class="stat-group">
+  <h2 class="stat-group-title">{{.Label}}</h2>
+  <div class="stats-grid">
+    {{range .Stats}}
+    <article class="stat-card" id="stat-{{.Name}}">
+      <h3>{{.Name}}</h3>
+      <div class="stat-body"
+           hx-get="{{$.Mount}}/stats/{{.Name}}"
+           hx-trigger="load, every {{.Interval}}"
+           hx-swap="innerHTML">
+        <p class="muted">Loading…</p>
+      </div>
+    </article>
+    {{end}}
+  </div>
+</section>
+{{else}}
+<p class="muted">No visible stats. Open Layout to show or add metrics.</p>
+{{end}}

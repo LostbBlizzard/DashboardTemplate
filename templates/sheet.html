@@ -1,0 +1,50 @@
+<div class="sheet-toolbar">
+  <span class="muted">Page {{.Page}}{{if .EditMode}} · edit mode{{end}}</span>
+  <div class="pager">
+    {{if gt .Page 1}}
+    <button type="button"
+            hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}{{if .EditMode}}&amp;edit=1{{end}}"
+            hx-target="closest .sheet-wrap"
+            hx-swap="innerHTML">Prev</button>
+    {{end}}
+    {{if .HasNext}}
+    <button type="button"
+            hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}{{if .EditMode}}&amp;edit=1{{end}}"
+            hx-target="closest .sheet-wrap"
+            hx-swap="innerHTML">Next</button>
+    {{end}}
+  </div>
+</div>
+<div class="sheet-scroll">
+  <table class="sheet">
+    <thead>
+      <tr>
+        {{range .Columns}}<th>{{.}}</th>{{end}}
+      </tr>
+    </thead>
+    <tbody>
+      {{range .Rows}}
+      {{$row := .}}
+      <tr>
+        {{range $i, $cell := .Cols}}
+        <td>
+          {{if $.EditMode}}
+          {{if eq (index $.Columns $i) $.PKColumn}}
+          <span class="muted">{{$cell}}</span>
+          {{else}}
+          <input class="cell-input" value="{{$cell}}"
+                 hx-post="{{$.Mount}}/sheet/{{$.ObjectID}}/cell"
+                 hx-trigger="change"
+                 hx-vals='{"pk":"{{$row.PK}}","column":"{{index $.Columns $i}}"}'
+                 name="value">
+          {{end}}
+          {{else}}{{$cell}}{{end}}
+        </td>
+        {{end}}
+      </tr>
+      {{else}}
+      <tr><td colspan="{{len .Columns}}" class="muted">No rows</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>

@@ -1,0 +1,13 @@
+<div class="view-head">
+  <h1>Controls</h1>
+</div>
+{{if .Locked}}
+<p class="muted">Sign in from the sidebar to use controls.</p>
+{{end}}
+<div class="controls-grid">
+  {{range .Items}}
+  {{template "control_item.html" .}}
+  {{else}}
+  <p class="muted">No controls registered.</p>
+  {{end}}
+</div>

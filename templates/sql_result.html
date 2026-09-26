@@ -1,0 +1,16 @@
+{{if .Error}}
+<p class="error">{{.Error}}</p>
+{{else}}
+<div class="sheet-scroll">
+  <table class="sheet">
+    <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>{{range .}}<td>{{.}}</td>{{end}}</tr>
+      {{else}}
+      <tr><td colspan="{{len .Columns}}" class="muted">No rows</td></tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

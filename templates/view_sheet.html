@@ -1,0 +1,18 @@
+<div class="view-head">
+  <h1>Sheet</h1>
+  {{if .Admin}}
+  <div class="view-actions">
+    {{if .EditMode}}
+    <a class="btn" href="{{.Mount}}/view/sheet/{{.ObjectID}}">View mode</a>
+    {{else}}
+    <a class="btn" href="{{.Mount}}/view/sheet/{{.ObjectID}}?edit=1">Edit mode</a>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+<div class="sheet-wrap"
+     hx-get="{{.Mount}}/sheet/{{.ObjectID}}{{if .EditMode}}?edit=1{{end}}"
+     hx-trigger="load"
+     hx-swap="innerHTML">
+  <p class="muted">Loading table…</p>
+</div>

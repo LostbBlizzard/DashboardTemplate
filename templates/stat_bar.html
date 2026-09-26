@@ -1,0 +1,9 @@
+<div class="stat-chart stat-bar">
+  <span class="value">{{printf "%.2f" .Point.Value}}</span>
+  {{if .Point.Label}}<span class="label">{{.Point.Label}}</span>{{end}}
+  <div class="bars">
+    {{range .BarHeights}}
+    <span class="bar" style="height: {{.}}%"></span>
+    {{end}}
+  </div>
+</div>

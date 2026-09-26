@@ -1,0 +1,22 @@
+<div class="view-head">
+  <h1>Stat layout</h1>
+  <p class="muted">Reorder, hide, and group metrics. Changes apply to the overview.</p>
+</div>
+<form class="layout-form" hx-post="{{.Mount}}/admin/layout" hx-swap="none">
+  <table class="sheet layout-table">
+    <thead>
+      <tr><th>Stat</th><th>Group</th><th>Order</th><th>Hidden</th></tr>
+    </thead>
+    <tbody>
+      {{range .Rows}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td><input type="text" name="group_{{.Name}}" value="{{.Group}}"></td>
+        <td><input type="number" name="order_{{.Name}}" value="{{.Order}}" class="order-input"></td>
+        <td><input type="checkbox" name="hidden_{{.Name}}" {{if .Hidden}}checked{{end}}></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  <button type="submit" class="btn primary">Save layout</button>
+</form>

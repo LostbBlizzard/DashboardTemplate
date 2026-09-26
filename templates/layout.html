@@ -1,0 +1,48 @@
+{{define "layout.html"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Shell.Name}}</title>
+  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <link rel="stylesheet" href="{{.Shell.Mount}}/static/dashboard.css">
+</head>
+<body class="dash-shell">
+  <aside class="sidebar">
+    <div class="sidebar-brand">{{.Shell.Name}}</div>
+    {{range .Shell.Groups}}
+    <div class="nav-group">
+      <div class="nav-group-label">{{.Label}}</div>
+      {{range .Items}}
+      <a class="nav-link{{if and (eq $.Shell.ActiveView .Kind) (eq $.Shell.ActiveID .ID)}} active{{end}}"
+         href="{{.Path}}"
+         hx-get="{{.Path}}"
+         hx-target="#main"
+         hx-push-url="true"
+         hx-swap="innerHTML">{{.Label}}</a>
+      {{end}}
+    </div>
+    {{end}}
+    <div class="sidebar-footer">
+      {{if .Shell.NeedLogin}}
+      <div id="login-box">{{template "login_fragment.html" .Shell}}</div>
+      {{else if .Shell.Admin}}
+      <form hx-post="{{.Shell.Mount}}/logout" hx-swap="none">
+        <button type="submit" class="link-btn">Sign out</button>
+      </form>
+      {{end}}
+    </div>
+  </aside>
+  <div class="content-wrap">
+    <main id="main" class="dash-main">
+      {{if eq .Shell.ActiveView "stats"}}{{template "view_stats.html" .Inner}}{{end}}
+      {{if eq .Shell.ActiveView "sheet"}}{{template "view_sheet.html" .Inner}}{{end}}
+      {{if eq .Shell.ActiveView "sql"}}{{template "view_sql.html" .Inner}}{{end}}
+      {{if eq .Shell.ActiveView "controls"}}{{template "view_controls.html" .Inner}}{{end}}
+      {{if eq .Shell.ActiveView "admin"}}{{template "view_admin_layout.html" .Inner}}{{end}}
+    </main>
+  </div>
+</body>
+</html>
+{{end}}
