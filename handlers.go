@@ -36,11 +36,13 @@ func (d *dashboard) handleViewStats(w http.ResponseWriter, r *http.Request) {
 
 func (d *dashboard) handleViewSheet(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+
 	d.renderView(w, r, "sheet", id, sheetPageData{
-		Mount:    d.mount,
-		ObjectID: id,
-		EditMode: r.URL.Query().Get("edit") == "1" && d.validAdminSession(r),
-		Admin:    d.validAdminSession(r) || d.cfg.AdminPassword == "",
+		Mount:      d.mount,
+		ObjectID:   id,
+		EditMode:   r.URL.Query().Get("edit") == "1" && d.validAdminSession(r),
+		UploadMode: r.URL.Query().Get("upload") == "1" && d.validAdminSession(r),
+		Admin:      d.validAdminSession(r) || d.cfg.AdminPassword == "",
 	}, "view_sheet.html")
 }
 
@@ -57,7 +59,12 @@ func (d *dashboard) handleViewControls(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
+		if ctrl.OptionsDyn != nil {
+			list, _ := ctrl.OptionsDyn(r.Context())
+			meta.Options = list
+		}
 		item := controlViewItem{Mount: d.mount, Meta: meta}
+
 		if ctrl.Current != nil {
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			v, err := ctrl.Current(ctx)
@@ -143,10 +150,11 @@ func (d *dashboard) handleStatFragment(w http.ResponseWriter, r *http.Request) {
 }
 
 type sheetPageData struct {
-	Mount    string
-	ObjectID string
-	EditMode bool
-	Admin    bool
+	Mount      string
+	ObjectID   string
+	EditMode   bool
+	UploadMode bool
+	Admin      bool
 }
 
 func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
@@ -181,6 +189,13 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	uploadMode := r.URL.Query().Get("upload") == "1"
+	if uploadMode {
+		if !d.adminRequired(w, r) {
+			return
+		}
+	}
+
 	page := parseIntDefault(r.URL.Query().Get("page"), 1)
 	if page < 1 {
 		page = 1
@@ -189,7 +204,7 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	table, err := querySpreadsheet(ctx, db, *obj, page)
+	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -197,6 +212,7 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 	table.Mount = d.mount
 	table.ObjectID = id
 	table.EditMode = editMode && obj.Editable
+	table.UploadMode = uploadMode && obj.Editable
 	table.CanEdit = obj.Editable && (d.cfg.AdminPassword == "" || d.validAdminSession(r))
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -8,25 +8,31 @@ import (
 	"unicode"
 )
 
+type sheetRow_Col struct {
+	Value string
+	Link  string
+}
+
 type sheetRow struct {
 	PK   string
-	Cols []string
+	Cols []sheetRow_Col
 }
 
 type sheetView struct {
-	Mount    string
-	ObjectID string
-	Title    string
-	Columns  []string
-	Rows     []sheetRow
-	Page     int
-	HasNext  bool
-	EditMode bool
-	CanEdit  bool
-	PKColumn string
+	Mount      string
+	ObjectID   string
+	Title      string
+	Columns    []string
+	Rows       []sheetRow
+	Page       int
+	HasNext    bool
+	EditMode   bool
+	UploadMode bool
+	CanEdit    bool
+	PKColumn   string
 }
 
-func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, page int) (sheetView, error) {
+func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int) (sheetView, error) {
 	pageSize := obj.PageSize
 	if pageSize <= 0 {
 		pageSize = 50
@@ -82,13 +88,22 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, pa
 		if err := rows.Scan(ptrs...); err != nil {
 			return sheetView{}, err
 		}
-		line := make([]string, len(cols))
+		line := make([]sheetRow_Col, len(cols))
 		pk := ""
 		for i, v := range dest {
-			line[i] = cellString(v)
-			if i == pkIdx {
-				pk = line[i]
+			o := sheetRow_Col{}
+			o.Value = cellString(v)
+
+			link, err := cfg.GetRawFileMaping(ctx, obj.Table, cols[i], o.Value)
+			if err != nil {
+				return sheetView{}, err
 			}
+
+			o.Link = link
+			if i == pkIdx {
+				pk = o.Value
+			}
+			line[i] = o
 		}
 		data = append(data, sheetRow{PK: pk, Cols: line})
 	}

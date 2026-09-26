@@ -3,7 +3,9 @@ package dashboardtemplate
 import (
 	"context"
 	"database/sql"
+	"mime/multipart"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -11,10 +13,12 @@ import (
 type GraphType string
 
 const (
-	GraphNumber GraphType = "number"
-	GraphLine   GraphType = "line"
-	GraphBar    GraphType = "bar"
-	GraphSpark  GraphType = "spark"
+	GraphNumber    GraphType = "number"
+	GraphLine      GraphType = "line"
+	GraphBar       GraphType = "bar"
+	GraphSpark     GraphType = "spark"
+	GaugeIndicator GraphType = "gaugeindicator"
+	ProgressRing   GraphType = "progressring"
 )
 
 // StatPoint is one sample returned by a stat callback (value + optional series for charts).
@@ -29,8 +33,11 @@ type StatCallback func(ctx context.Context) (StatPoint, error)
 
 // DashStat configures one dashboard metric: name, refresh interval, data source, and chart style.
 type DashStat struct {
-	Name      string
-	Group     string
+	Name                               string
+	Group                              string
+	RunInBackround                     bool
+	RunInBackroundIntervalBeforeRemove time.Duration
+
 	Interval  time.Duration
 	Callback  StatCallback
 	GraphType GraphType
@@ -41,6 +48,7 @@ type ControlKind string
 
 const (
 	ControlButton      ControlKind = "button"
+	ControlURLButton   ControlKind = "button_url"
 	ControlSliderInt   ControlKind = "slider_int"
 	ControlSliderFloat ControlKind = "slider_float"
 	ControlEnum        ControlKind = "enum"
@@ -52,12 +60,18 @@ type ControlValue struct {
 	Float  float64
 	Int    int
 }
+type UserContext struct {
+	Ctx context.Context
+	W   *http.ResponseWriter
+}
 
 // ControlCallback runs when the user activates a control (button click, slider change, enum pick).
-type ControlCallback func(ctx context.Context, value ControlValue) error
+type ControlCallback func(ctx UserContext, value ControlValue) error
 
 // ControlValueFunc optionally supplies the current value when rendering sliders/enums.
 type ControlValueFunc func(ctx context.Context) (ControlValue, error)
+
+type ControlFuncEnum func(ctx context.Context) ([]string, error)
 
 // DashControl is an interactive input shown under Controls in the sidebar.
 type DashControl struct {
@@ -69,7 +83,9 @@ type DashControl struct {
 	Max   float64
 	Step  float64
 	// Options for ControlEnum.
-	Options  []string
+	Options    []string
+	OptionsDyn ControlFuncEnum
+
 	Current  ControlValueFunc
 	Callback ControlCallback
 }
@@ -101,22 +117,54 @@ type DynamicStatCallback_r struct {
 type DynamicStatCallback func(ctx context.Context) ([]DynamicStatCallback_r, error)
 
 type DynamicDashStat struct {
-	Name     string
+	Name                               string
+	RunInBackround                     bool
+	RunInBackroundIntervalBeforeRemove time.Duration
+
+	Group    string
 	Interval time.Duration
 	Callback DynamicStatCallback
 }
 
+type SQLRanCallback func(ctx context.Context, sqlcode string) error
+
+type UploadFileCallback func(ctx context.Context, file multipart.File, handler *multipart.FileHeader, table string, fieldname string) (string, error)
+
+type RawFileURL func(ctx context.Context, fieldname string, fieldvalue string) (string, error)
+
+type RawFilesheetMaping struct {
+	Table    string
+	Fields   []string
+	Callback RawFileURL
+}
+
 // Settings holds everything needed to mount the HTMX dashboard on an http.Server.
 type Settings struct {
-	Server       *http.Server
-	Name         string
-	Stats        []DashStat
-	DynamicStats []DynamicDashStat
-	Objects      []SpreadsheetObject
-	Controls     []DashControl
-	DataDB       *sql.DB
-	SettingsDB   *sql.DB
-	MountPath    string
+	Server        *http.Server
+	Name          string
+	Stats         []DashStat
+	DynamicStats  []DynamicDashStat
+	Objects       []SpreadsheetObject
+	Controls      []DashControl
+	RawFileMaping []RawFilesheetMaping
+	UploadFile    UploadFileCallback
+	DataDB        *sql.DB
+	SettingsDB    *sql.DB
+	MountPath     string
 	// AdminPassword, when non-empty, protects SQL console, sheet edit mode, layout changes, and control POSTs.
 	AdminPassword string
+	SqlCallback   SQLRanCallback
+}
+
+func (p *Settings) GetRawFileMaping(ctx context.Context, table string, fieldname string, fieldvalue string) (string, error) {
+
+	for _, item := range p.RawFileMaping {
+		if item.Table == table {
+			if slices.Contains(item.Fields, fieldname) {
+				return item.Callback(ctx, fieldname, fieldvalue)
+			}
+		}
+	}
+
+	return "", nil
 }

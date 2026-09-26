@@ -71,6 +71,7 @@ func MountDashboard(cfg Settings) error {
 		prev = http.DefaultServeMux
 	}
 	prefix := mount + "/"
+
 	cfg.Server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == mount || strings.HasPrefix(r.URL.Path, prefix) {
 			mux.ServeHTTP(w, r)
@@ -88,6 +89,7 @@ type dashboard struct {
 	persistedMu sync.RWMutex
 	templates   *template.Template
 	stats       map[string]DashStat
+	dynstats    map[string]DynamicDashStat
 	controls    map[string]DashControl
 	series      map[string][]float64
 	seriesMu    sync.Mutex
@@ -118,10 +120,28 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 		if s.Interval <= 0 {
 			s.Interval = 30 * time.Second
 		}
+
+		if s.RunInBackround && s.RunInBackroundIntervalBeforeRemove <= 0 {
+			s.RunInBackroundIntervalBeforeRemove = 30 * time.Hour * 24
+		}
 		if s.GraphType == "" {
 			s.GraphType = GraphNumber
 		}
 		stats[s.Name] = s
+	}
+
+	dynstats := make(map[string]DynamicDashStat, len(cfg.DynamicStats))
+	for _, s := range cfg.DynamicStats {
+		if s.Name == "" || s.Callback == nil {
+			continue
+		}
+		if s.Interval <= 0 {
+			s.Interval = 30 * time.Second
+		}
+		if s.RunInBackround && s.RunInBackroundIntervalBeforeRemove <= 0 {
+			s.RunInBackroundIntervalBeforeRemove = 30 * time.Hour * 24
+		}
+		dynstats[s.Name] = s
 	}
 
 	controls := make(map[string]DashControl, len(cfg.Controls))
@@ -138,6 +158,7 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 		persisted: persisted,
 		templates: tmpl,
 		stats:     stats,
+		dynstats:  dynstats,
 		controls:  controls,
 		series:    make(map[string][]float64),
 	}, nil

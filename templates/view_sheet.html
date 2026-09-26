@@ -7,12 +7,19 @@
     {{else}}
     <a class="btn" href="{{.Mount}}/view/sheet/{{.ObjectID}}?edit=1">Edit mode</a>
     {{end}}
+
+    {{if .UploadMode}}
+    <a class="btn" href="{{.Mount}}/view/sheet/{{.ObjectID}}?edit=1">Upload mode</a>
+    {{else}}
+    <a class="btn" href="{{.Mount}}/view/sheet/{{.ObjectID}}?upload=1&edit=1">ObjectStore as string</a>
+    {{end}}
+  </div>
+  <div class="view-actions">
   </div>
   {{end}}
 </div>
 <div class="sheet-wrap"
-     hx-get="{{.Mount}}/sheet/{{.ObjectID}}{{if .EditMode}}?edit=1{{end}}"
-     hx-trigger="load"
-     hx-swap="innerHTML">
+  hx-get="{{.Mount}}/sheet/{{.ObjectID}}{{if .EditMode}}?edit=1{{end}}{{if .UploadMode}}{{if .EditMode}}&{{else}}?{{end}}upload=1{{end}}"
+  hx-trigger="load" hx-swap="innerHTML">
   <p class="muted">Loading table…</p>
 </div>

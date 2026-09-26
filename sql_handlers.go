@@ -44,6 +44,15 @@ func (d *dashboard) handleSQLRun(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 
+	if d.cfg.SqlCallback != nil {
+		err := d.cfg.SqlCallback(r.Context(), q)
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
 	cols, rows, err := queryRawSQL(ctx, d.cfg.DataDB, q)
 	if err != nil {
 		res.Error = err.Error()

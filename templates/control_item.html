@@ -1,35 +1,35 @@
 <div class="control-card" id="control-{{.Meta.ID}}">
   <h3>{{.Meta.Label}}</h3>
-  {{if eq .Meta.Kind "button"}}
+  {{if eq .Meta.Kind "button_url"}}
+  <form action="{{.Mount}}/controls/{{.Meta.ID}}" method="post">
+    <input type="hidden" name="value" value="click">
+    <button type="submit" class="btn primary">
+      {{.Meta.Label}}
+    </button>
+  </form>
+  {{else if eq .Meta.Kind "button"}}
   <form hx-post="{{.Mount}}/controls/{{.Meta.ID}}" hx-target="closest .control-card" hx-swap="outerHTML">
     <input type="hidden" name="value" value="click">
     <button type="submit" class="btn primary">{{.Meta.Label}}</button>
   </form>
   {{else if eq .Meta.Kind "enum"}}
-  <select name="value"
-          hx-post="{{.Mount}}/controls/{{.Meta.ID}}"
-          hx-trigger="change"
-          hx-target="closest .control-card"
-          hx-swap="outerHTML">
+  <select name="value" hx-post="{{.Mount}}/controls/{{.Meta.ID}}" hx-trigger="change" hx-target="closest .control-card"
+    hx-swap="outerHTML">
     {{range .Meta.Options}}
     <option value="{{.}}" {{if eq $.Value.String .}}selected{{end}}>{{.}}</option>
     {{end}}
   </select>
   {{else if eq .Meta.Kind "slider_int"}}
-  <input type="range" name="value" min="{{.Meta.Min}}" max="{{.Meta.Max}}" step="{{if .Meta.Step}}{{.Meta.Step}}{{else}}1{{end}}"
-         value="{{if .Value.Int}}{{.Value.Int}}{{else}}{{.Meta.Min}}{{end}}"
-         hx-post="{{.Mount}}/controls/{{.Meta.ID}}"
-         hx-trigger="change"
-         hx-target="closest .control-card"
-         hx-swap="outerHTML">
+  <input type="range" name="value" min="{{.Meta.Min}}" max="{{.Meta.Max}}"
+    step="{{if .Meta.Step}}{{.Meta.Step}}{{else}}1{{end}}"
+    value="{{if .Value.Int}}{{.Value.Int}}{{else}}{{.Meta.Min}}{{end}}" hx-post="{{.Mount}}/controls/{{.Meta.ID}}"
+    hx-trigger="change" hx-target="closest .control-card" hx-swap="outerHTML">
   <span class="muted">{{if .Value.Int}}{{.Value.Int}}{{else}}{{.Meta.Min}}{{end}}</span>
   {{else if eq .Meta.Kind "slider_float"}}
-  <input type="range" name="value" min="{{.Meta.Min}}" max="{{.Meta.Max}}" step="{{if .Meta.Step}}{{.Meta.Step}}{{else}}0.1{{end}}"
-         value="{{if .Value.Float}}{{.Value.Float}}{{else}}{{.Meta.Min}}{{end}}"
-         hx-post="{{.Mount}}/controls/{{.Meta.ID}}"
-         hx-trigger="change"
-         hx-target="closest .control-card"
-         hx-swap="outerHTML">
+  <input type="range" name="value" min="{{.Meta.Min}}" max="{{.Meta.Max}}"
+    step="{{if .Meta.Step}}{{.Meta.Step}}{{else}}0.1{{end}}"
+    value="{{if .Value.Float}}{{.Value.Float}}{{else}}{{.Meta.Min}}{{end}}" hx-post="{{.Mount}}/controls/{{.Meta.ID}}"
+    hx-trigger="change" hx-target="closest .control-card" hx-swap="outerHTML">
   <span class="muted">{{printf "%.2f" .Value.Float}}</span>
   {{end}}
 </div>

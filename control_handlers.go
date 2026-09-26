@@ -38,6 +38,8 @@ func (d *dashboard) handleControlAction(w http.ResponseWriter, r *http.Request) 
 	switch ctrl.Kind {
 	case ControlButton:
 		val.String = r.FormValue("value")
+	case ControlURLButton:
+		val.String = r.FormValue("value")
 	case ControlEnum:
 		val.String = r.FormValue("value")
 	case ControlSliderInt:
@@ -53,12 +55,24 @@ func (d *dashboard) handleControlAction(w http.ResponseWriter, r *http.Request) 
 
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	if err := ctrl.Callback(ctx, val); err != nil {
+
+	user_ctx := UserContext{Ctx: ctx, W: &w}
+	if err := ctrl.Callback(user_ctx, val); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	meta := persistedControlMeta{ID: ctrl.ID, Label: ctrl.Label, Kind: ctrl.Kind, Min: ctrl.Min, Max: ctrl.Max, Step: ctrl.Step, Options: ctrl.Options}
+	Optionslist := ctrl.Options
+	if len(ctrl.Options) == 0 && ctrl.OptionsDyn != nil {
+		t, err := ctrl.OptionsDyn(ctx)
+		Optionslist = t
+
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	}
+
+	meta := persistedControlMeta{ID: ctrl.ID, Label: ctrl.Label, Kind: ctrl.Kind, Min: ctrl.Min, Max: ctrl.Max, Step: ctrl.Step, Options: Optionslist}
 	item := controlViewItem{Mount: d.mount, Meta: meta, Value: val}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := d.templates.ExecuteTemplate(w, "control_item.html", item); err != nil {

@@ -16,12 +16,13 @@ CREATE TABLE IF NOT EXISTS dashboard_settings (
 `
 
 type persistedConfig struct {
-	Name        string                 `json:"name"`
-	Objects     []SpreadsheetObject    `json:"objects"`
-	Stats       []persistedStatMeta    `json:"stats"`
-	StatLayout  []persistedStatLayout  `json:"stat_layout"`
-	NavGroups   []persistedNavGroup    `json:"nav_groups"`
-	Controls    []persistedControlMeta `json:"controls"`
+	Name       string                 `json:"name"`
+	Objects    []SpreadsheetObject    `json:"objects"`
+	Stats      []persistedStatMeta    `json:"stats"`
+	StatLayout []persistedStatLayout  `json:"stat_layout"`
+	NavGroups  []persistedNavGroup    `json:"nav_groups"`
+	Controls   []persistedControlMeta `json:"controls"`
+	cfg        *Settings
 }
 
 type persistedStatMeta struct {
@@ -91,6 +92,8 @@ func loadOrSeedSettings(ctx context.Context, db *sql.DB, cfg Settings) (persiste
 	if err := saveSettings(ctx, db, p); err != nil {
 		return persistedConfig{}, err
 	}
+
+	p.cfg = &cfg
 	return p, nil
 }
 
@@ -123,9 +126,15 @@ func (cfg Settings) toPersisted() persistedConfig {
 	}
 	controls := make([]persistedControlMeta, 0, len(cfg.Controls))
 	for _, c := range cfg.Controls {
+		Optionslist := c.Options
+		if len(c.Options) == 0 && c.OptionsDyn != nil {
+			t, _ := c.OptionsDyn(nil)
+			Optionslist = t
+		}
+
 		controls = append(controls, persistedControlMeta{
 			ID: c.ID, Label: c.Label, Group: c.Group, Kind: c.Kind,
-			Min: c.Min, Max: c.Max, Step: c.Step, Options: c.Options,
+			Min: c.Min, Max: c.Max, Step: c.Step, Options: Optionslist,
 		})
 	}
 	return persistedConfig{
@@ -221,11 +230,20 @@ func (p *persistedConfig) mergeFromConfig(cfg Settings) {
 	for _, c := range cfg.Controls {
 		meta, ok := ctrlMeta[c.ID]
 		if !ok {
+
 			meta = persistedControlMeta{
 				ID: c.ID, Label: c.Label, Group: c.Group, Kind: c.Kind,
 				Min: c.Min, Max: c.Max, Step: c.Step, Options: c.Options,
 			}
 		}
+
+		Optionslist := c.Options
+		if len(c.Options) == 0 && c.OptionsDyn != nil {
+			t, _ := c.OptionsDyn(nil)
+			Optionslist = t
+		}
+		meta.Options = Optionslist
+
 		if c.Label != "" {
 			meta.Label = c.Label
 		}
