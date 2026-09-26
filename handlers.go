@@ -143,6 +143,10 @@ func (d *dashboard) handleStatFragment(w http.ResponseWriter, r *http.Request) {
 		tpl = "stat_line.html"
 	case GraphBar:
 		tpl = "stat_bar.html"
+	case GaugeIndicator:
+		tpl = "gauge.html"
+	case ProgressRing:
+		tpl = "progressring.html"
 	}
 	if err := d.templates.ExecuteTemplate(w, tpl, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

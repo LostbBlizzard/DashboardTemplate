@@ -1,0 +1,12 @@
+<div class="stat-gauge">
+  <div class="gauge">
+    <div class="gauge-arc"></div>
+
+    <div class="gauge-needle" style="--value: {{.Point.Value}};"></div>
+
+    <div class="gauge-center"></div>
+  </div>
+
+  <span class="value">{{printf "%.2f" .Point.Value}}</span>
+  {{if .Point.Label}}<span class="label">{{.Point.Label}}</span>{{end}}
+</div>
