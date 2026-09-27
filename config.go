@@ -121,9 +121,10 @@ type DynamicDashStat struct {
 	RunInBackround                     bool
 	RunInBackroundIntervalBeforeRemove time.Duration
 
-	Group    string
-	Interval time.Duration
-	Callback DynamicStatCallback
+	Group         string
+	Interval      time.Duration
+	CallbackLabel StatCallback
+	Callback      DynamicStatCallback
 }
 
 type SQLRanCallback func(ctx context.Context, sqlcode string) error
@@ -152,8 +153,9 @@ type Settings struct {
 	SettingsDB    *sql.DB
 	MountPath     string
 	// AdminPassword, when non-empty, protects SQL console, sheet edit mode, layout changes, and control POSTs.
-	AdminPassword string
-	SqlCallback   SQLRanCallback
+	AdminPassword     string
+	HideAllIfNotAdmin bool
+	SqlCallback       SQLRanCallback
 }
 
 func (p *Settings) GetRawFileMaping(ctx context.Context, table string, fieldname string, fieldvalue string) (string, error) {

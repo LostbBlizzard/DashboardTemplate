@@ -21,21 +21,37 @@ func (d *dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+
+	groups := d.snapshotPersisted().statsGrouped()
+	if !d.can_beviewed(r) {
+		groups = []statGroupView{}
+	}
+
 	d.renderView(w, r, "stats", "overview", statsViewData{
 		Mount:  d.mount,
-		Groups: d.snapshotPersisted().statsGrouped(),
+		Groups: groups,
 	}, "view_stats.html")
 }
 
 func (d *dashboard) handleViewStats(w http.ResponseWriter, r *http.Request) {
+	groups := d.snapshotPersisted().statsGrouped()
+
+	if !d.can_beviewed(r) {
+		groups = []statGroupView{}
+	}
+
 	d.renderView(w, r, "stats", "overview", statsViewData{
 		Mount:  d.mount,
-		Groups: d.snapshotPersisted().statsGrouped(),
+		Groups: groups,
 	}, "view_stats.html")
 }
 
 func (d *dashboard) handleViewSheet(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+
+	if !d.can_beviewed(r) {
+		return
+	}
 
 	d.renderView(w, r, "sheet", id, sheetPageData{
 		Mount:      d.mount,
@@ -52,28 +68,31 @@ func (d *dashboard) handleViewSQL(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *dashboard) handleViewControls(w http.ResponseWriter, r *http.Request) {
+
 	p := d.snapshotPersisted()
 	items := make([]controlViewItem, 0, len(p.Controls))
-	for _, meta := range p.Controls {
-		ctrl, ok := d.controls[meta.ID]
-		if !ok {
-			continue
-		}
-		if ctrl.OptionsDyn != nil {
-			list, _ := ctrl.OptionsDyn(r.Context())
-			meta.Options = list
-		}
-		item := controlViewItem{Mount: d.mount, Meta: meta}
-
-		if ctrl.Current != nil {
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			v, err := ctrl.Current(ctx)
-			cancel()
-			if err == nil {
-				item.Value = v
+	if d.can_beviewed(r) {
+		for _, meta := range p.Controls {
+			ctrl, ok := d.controls[meta.ID]
+			if !ok {
+				continue
 			}
+			if ctrl.OptionsDyn != nil {
+				list, _ := ctrl.OptionsDyn(r.Context())
+				meta.Options = list
+			}
+			item := controlViewItem{Mount: d.mount, Meta: meta}
+
+			if ctrl.Current != nil {
+				ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+				v, err := ctrl.Current(ctx)
+				cancel()
+				if err == nil {
+					item.Value = v
+				}
+			}
+			items = append(items, item)
 		}
-		items = append(items, item)
 	}
 	d.renderView(w, r, "controls", "all", controlsViewData{
 		Mount: d.mount, Items: items,

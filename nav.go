@@ -36,49 +36,51 @@ func (d *dashboard) buildShell(r *http.Request, activeView, activeID string) she
 		"tools":   {},
 	}
 
-	for _, o := range p.Objects {
-		label := o.Title
-		if label == "" {
-			label = o.ID
-		}
-		gid := "data"
-		if o.Group != "" {
-			gid = slugGroup(o.Group)
-		}
-		groups[gid] = append(groups[gid], navItem{
-			Kind: "sheet", ID: o.ID, Label: label, Path: d.mount + "/view/sheet/" + o.ID,
-		})
-	}
-
-	tools := []navItem{
-		{Kind: "sql", ID: "sql", Label: "SQL console", Path: d.mount + "/view/sql"},
-		{Kind: "controls", ID: "all", Label: "Controls", Path: d.mount + "/view/controls"},
-	}
-	if d.cfg.AdminPassword == "" || d.validAdminSession(r) {
-		tools = append(tools, navItem{
-			Kind: "admin", ID: "layout", Label: "Layout", Path: d.mount + "/view/admin/layout",
-		})
-	}
-	groups["tools"] = append(groups["tools"], tools...)
-
 	var ng []navGroupView
-	for _, g := range p.NavGroups {
-		items := groups[g.ID]
-		if len(items) == 0 {
-			continue
+	if d.can_beviewed(r) {
+		for _, o := range p.Objects {
+			label := o.Title
+			if label == "" {
+				label = o.ID
+			}
+			gid := "data"
+			if o.Group != "" {
+				gid = slugGroup(o.Group)
+			}
+			groups[gid] = append(groups[gid], navItem{
+				Kind: "sheet", ID: o.ID, Label: label, Path: d.mount + "/view/sheet/" + o.ID,
+			})
 		}
-		sort.Slice(items, func(i, j int) bool { return items[i].Label < items[j].Label })
-		ng = append(ng, navGroupView{Label: g.Label, Items: items})
-	}
-	// Custom groups from stats/sheets not in default ids
-	for gid, items := range groups {
-		if gid == "metrics" || gid == "data" || gid == "tools" {
-			continue
+
+		tools := []navItem{
+			{Kind: "sql", ID: "sql", Label: "SQL console", Path: d.mount + "/view/sql"},
+			{Kind: "controls", ID: "all", Label: "Controls", Path: d.mount + "/view/controls"},
 		}
-		if len(items) == 0 {
-			continue
+		if d.cfg.AdminPassword == "" || d.validAdminSession(r) {
+			tools = append(tools, navItem{
+				Kind: "admin", ID: "layout", Label: "Layout", Path: d.mount + "/view/admin/layout",
+			})
 		}
-		ng = append(ng, navGroupView{Label: gid, Items: items})
+		groups["tools"] = append(groups["tools"], tools...)
+
+		for _, g := range p.NavGroups {
+			items := groups[g.ID]
+			if len(items) == 0 {
+				continue
+			}
+			sort.Slice(items, func(i, j int) bool { return items[i].Label < items[j].Label })
+			ng = append(ng, navGroupView{Label: g.Label, Items: items})
+		}
+		// Custom groups from stats/sheets not in default ids
+		for gid, items := range groups {
+			if gid == "metrics" || gid == "data" || gid == "tools" {
+				continue
+			}
+			if len(items) == 0 {
+				continue
+			}
+			ng = append(ng, navGroupView{Label: gid, Items: items})
+		}
 	}
 	sh := shellData{
 		Mount:      d.mount,

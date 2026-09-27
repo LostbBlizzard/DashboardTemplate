@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -60,9 +61,23 @@ func verifySessionToken(password, token string) bool {
 	return hmac.Equal([]byte(expected), []byte(parts[1]))
 }
 
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+
+	return host
+}
 func (d *dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
+	username := "admin"
 	if d.cfg.AdminPassword == "" {
 		http.Redirect(w, r, d.mount+"/", http.StatusSeeOther)
+		return
+	}
+	if !d.loginLimiter.Allow(r.Context(), username, clientIP(r)) {
+		// Deliberately don't reveal whether the username exists.
+		http.Error(w, "invalid credentials", http.StatusTooManyRequests)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -75,8 +90,11 @@ func (d *dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 		sh.Error = "Invalid password"
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = d.templates.ExecuteTemplate(w, "login_fragment.html", sh)
+		d.loginLimiter.RecordFailure(r.Context(), username, clientIP(r))
 		return
 	}
+	d.loginLimiter.RecordSuccess(r.Context(), username, clientIP(r))
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
 		Value:    signSessionToken(d.cfg.AdminPassword),

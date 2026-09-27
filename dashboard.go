@@ -83,16 +83,17 @@ func MountDashboard(cfg Settings) error {
 }
 
 type dashboard struct {
-	cfg         Settings
-	mount       string
-	persisted   persistedConfig
-	persistedMu sync.RWMutex
-	templates   *template.Template
-	stats       map[string]DashStat
-	dynstats    map[string]DynamicDashStat
-	controls    map[string]DashControl
-	series      map[string][]float64
-	seriesMu    sync.Mutex
+	cfg          Settings
+	mount        string
+	persisted    persistedConfig
+	persistedMu  sync.RWMutex
+	templates    *template.Template
+	stats        map[string]DashStat
+	dynstats     map[string]DynamicDashStat
+	controls     map[string]DashControl
+	series       map[string][]float64
+	seriesMu     sync.Mutex
+	loginLimiter *loginLimiter
 }
 
 func newDashboard(cfg Settings, mount string) (*dashboard, error) {
@@ -153,14 +154,15 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 	}
 
 	return &dashboard{
-		cfg:       cfg,
-		mount:     mount,
-		persisted: persisted,
-		templates: tmpl,
-		stats:     stats,
-		dynstats:  dynstats,
-		controls:  controls,
-		series:    make(map[string][]float64),
+		cfg:          cfg,
+		mount:        mount,
+		persisted:    persisted,
+		templates:    tmpl,
+		stats:        stats,
+		dynstats:     dynstats,
+		controls:     controls,
+		loginLimiter: newLoginLimiter(),
+		series:       make(map[string][]float64),
 	}, nil
 }
 
@@ -204,4 +206,10 @@ func (d *dashboard) appendSeries(name string, values []float64, single float64) 
 	out := make([]float64, len(cur))
 	copy(out, cur)
 	return out
+}
+func (d *dashboard) can_beviewed(r *http.Request) bool {
+	if d.cfg.HideAllIfNotAdmin {
+		return d.validAdminSession(r)
+	}
+	return true
 }
