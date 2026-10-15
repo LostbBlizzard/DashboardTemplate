@@ -30,21 +30,36 @@ type sheetView struct {
 	UploadMode bool
 	CanEdit    bool
 	PKColumn   string
+	SortField  string
+	SortDir    string
 }
 
-func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int) (sheetView, error) {
+func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int, sortField, sortDir string) (sheetView, error) {
 	pageSize := obj.PageSize
 	if pageSize <= 0 {
 		pageSize = 50
 	}
 	offset := (page - 1) * pageSize
 
+	dir := "asc"
+	if strings.EqualFold(sortDir, "desc") {
+		dir = "desc"
+	}
+
 	var query string
 	var args []any
 	switch {
 	case strings.TrimSpace(obj.Query) != "":
 		query = strings.TrimSpace(obj.Query)
-		if !strings.Contains(strings.ToUpper(query), "LIMIT") {
+		hasLimit := strings.Contains(strings.ToUpper(query), "LIMIT")
+		if sortField != "" && isSafeIdent(sortField) {
+			if hasLimit {
+				query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub ORDER BY %s %s LIMIT ? OFFSET ?", query, sortField, dir)
+			} else {
+				query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub ORDER BY %s %s LIMIT ? OFFSET ?", query, sortField, dir)
+			}
+			args = append(args, pageSize+1, offset)
+		} else if !hasLimit {
 			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub LIMIT ? OFFSET ?", query)
 			args = append(args, pageSize+1, offset)
 		}
@@ -52,7 +67,11 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 		if !isSafeIdent(obj.Table) {
 			return sheetView{}, fmt.Errorf("invalid table name %q", obj.Table)
 		}
-		query = fmt.Sprintf("SELECT * FROM %s LIMIT ? OFFSET ?", obj.Table)
+		if sortField != "" && isSafeIdent(sortField) {
+			query = fmt.Sprintf("SELECT * FROM %s ORDER BY %s %s LIMIT ? OFFSET ?", obj.Table, sortField, dir)
+		} else {
+			query = fmt.Sprintf("SELECT * FROM %s LIMIT ? OFFSET ?", obj.Table)
+		}
 		args = append(args, pageSize+1, offset)
 	default:
 		return sheetView{}, fmt.Errorf("spreadsheet object %q needs Query or Table", obj.ID)
@@ -122,12 +141,14 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 	}
 
 	return sheetView{
-		Title:    title,
-		Columns:  cols,
-		Rows:     data,
-		Page:     page,
-		HasNext:  hasNext,
-		PKColumn: obj.PrimaryKey,
+		Title:      title,
+		Columns:    cols,
+		Rows:       data,
+		Page:       page,
+		HasNext:    hasNext,
+		PKColumn:   obj.PrimaryKey,
+		SortField:  sortField,
+		SortDir:    dir,
 	}, nil
 }
 

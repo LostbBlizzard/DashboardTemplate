@@ -62,6 +62,9 @@ func MountDashboard(cfg Settings) error {
 	mux.Handle("POST "+mount+"/login", http.HandlerFunc(d.handleLogin))
 	mux.Handle("POST "+mount+"/logout", http.HandlerFunc(d.handleLogout))
 	mux.Handle("GET "+mount+"/stats/{name}", http.HandlerFunc(d.handleStatFragment))
+	mux.Handle("GET "+mount+"/stats/{name}/history", http.HandlerFunc(d.handleStatHistoryChart))
+	mux.Handle("GET "+mount+"/stats/{name}/label", http.HandlerFunc(d.handleStatLabelFragment))
+	mux.Handle("GET "+mount+"/view/dynamic-stats/{name}", http.HandlerFunc(d.handleViewDynamicStats))
 	mux.Handle("GET "+mount+"/sheet/{id}", http.HandlerFunc(d.handleSheet))
 	mux.Handle("POST "+mount+"/sheet/{id}/cell", http.HandlerFunc(d.handleSheetCellUpdate))
 	mux.Handle("GET "+mount+"/static/", http.StripPrefix(mount+"/static/", http.FileServer(http.FS(sub))))
@@ -153,7 +156,7 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 		controls[c.ID] = c
 	}
 
-	return &dashboard{
+	d := &dashboard{
 		cfg:          cfg,
 		mount:        mount,
 		persisted:    persisted,
@@ -163,7 +166,9 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 		controls:     controls,
 		loginLimiter: newLoginLimiter(),
 		series:       make(map[string][]float64),
-	}, nil
+	}
+	d.startBackgroundStats()
+	return d, nil
 }
 
 func (d *dashboard) snapshotPersisted() persistedConfig {
@@ -213,3 +218,160 @@ func (d *dashboard) can_beviewed(r *http.Request) bool {
 	}
 	return true
 }
+
+func (d *dashboard) handleStatHistoryChart(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	stat, ok := d.statByName(name)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	period := parseStatPeriod(r.URL.Query().Get("range"))
+	zoom := parseZoom(r.URL.Query().Get("zoom"))
+	maxPoints := int(float64(histChartPoints) * zoom)
+	if maxPoints < 1 {
+		maxPoints = 1
+	}
+	samples, err := loadStatHistory(ctx, d.cfg.SettingsDB, name, period, maxPoints)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(samples) == 0 {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := d.templates.ExecuteTemplate(w, "stat_empty.html", statFragmentData{
+			Mount:    d.mount,
+			Name:     stat.Name,
+			Interval: stat.Interval,
+			Period:   string(period),
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+
+	width := int(560 * zoom)
+	if width < 240 {
+		width = 240
+	}
+	data := buildStatHistoryChartData(samples, width, 220)
+	data.Name = stat.Name
+	data.Period = string(period)
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := d.templates.ExecuteTemplate(w, "stat_history_chart.html", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (d *dashboard) handleStatLabelFragment(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	stat, ok := d.dynStatByName(name)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	point, err := stat.CallbackLabel(ctx)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := d.templates.ExecuteTemplate(w, "stat_number.html", statFragmentData{
+		Mount:   d.mount,
+		Name:    stat.Name,
+		Point:   point,
+		Period:  string(statPeriodLive),
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+type dynStatGroupView struct {
+	Groupname string
+	Stats     []dynStatItemView
+}
+
+type dynStatItemView struct {
+	Name  string
+	Value string
+	Label string
+}
+
+func (d *dashboard) handleViewDynamicStats(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	stat, ok := d.dynStatByName(name)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	groups, err := stat.Callback(ctx)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	// Group substats by Groupname, preserving order.
+	groupMap := map[string]*dynStatGroupView{}
+	var order []string
+	for _, g := range groups {
+		key := g.Groupname
+		if key == "" {
+			key = "General"
+		}
+		if _, ok := groupMap[key]; !ok {
+			groupMap[key] = &dynStatGroupView{Groupname: key}
+			order = append(order, key)
+		}
+		for _, s := range g.Stats {
+			point, err := s.Callback(ctx)
+			value := ""
+			if err == nil {
+				value = fmt.Sprintf("%.2f", point.Value)
+				if point.Label != "" {
+					value = point.Label
+				}
+			}
+			groupMap[key].Stats = append(groupMap[key].Stats, dynStatItemView{
+				Name:  s.Name,
+				Value: value,
+				Label: point.Label,
+			})
+		}
+	}
+
+	dynGroups := make([]dynStatGroupView, 0, len(order))
+	for _, k := range order {
+		dynGroups = append(dynGroups, *groupMap[k])
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := d.templates.ExecuteTemplate(w, "view_dynamic_stats.html", struct {
+		Name   string
+		Groups []dynStatGroupView
+	}{
+		Name:   stat.Name,
+		Groups: dynGroups,
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (d *dashboard) dynStatByName(name string) (DynamicDashStat, bool) {
+	s, ok := d.dynstats[name]
+	return s, ok
+}
+

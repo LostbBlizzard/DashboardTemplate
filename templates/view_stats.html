@@ -1,5 +1,14 @@
 <div class="view-head">
   <h1>Overview</h1>
+  {{if .HasBackground}}
+  <div class="range-switch">
+    {{range .Periods}}
+    <a class="range-btn{{if eq $.Period .ID}} active{{end}}" href="{{$.Mount}}/view/stats?range={{.ID}}"
+      hx-get="{{$.Mount}}/view/stats?range={{.ID}}" hx-target="#main" hx-push-url="true"
+      hx-swap="innerHTML">{{.Label}}</a>
+    {{end}}
+  </div>
+  {{end}}
 </div>
 {{range .Groups}}
 <section class="stat-group">
@@ -7,11 +16,17 @@
   <div class="stats-grid">
     {{range .Stats}}
     <article class="stat-card" id="stat-{{.Name}}">
-      <h3>{{.Name}}</h3>
-      <div class="stat-body"
-           hx-get="{{$.Mount}}/stats/{{.Name}}"
-           hx-trigger="load, every {{.Interval}}"
-           hx-swap="innerHTML">
+      <h3>
+        {{.Name}}{{if .Background}}
+        <span class="stat-history-badge"
+          onclick="openHistory(this)"
+          data-name="{{.Name}}"
+          data-mount="{{$.Mount}}"
+          data-range="{{$.Period}}">history</span>
+        {{end}}
+      </h3>
+      <div class="stat-body" hx-get="{{$.Mount}}/stats/{{.Name}}?range={{$.Period}}"
+        hx-trigger="load, every {{.Interval}}" hx-swap="innerHTML">
         <p class="muted">Loading…</p>
       </div>
     </article>
@@ -20,4 +35,26 @@
 </section>
 {{else}}
 <p class="muted">No visible stats. Open Layout to show or add metrics.</p>
+{{end}}
+
+{{if .DynStats}}
+<section class="stat-group">
+  <h2 class="stat-group-title">Dynamic</h2>
+  <div class="stats-grid">
+    {{range .DynStats}}
+    <article class="stat-card" id="dynstat-{{.Name}}">
+      <h3>
+        {{.Name}}
+        <span class="stat-dyn-badge"
+          onclick="openDynamicStats(this)"
+          data-name="{{.Name}}"
+          data-mount="{{$.Mount}}">details</span>
+      </h3>
+      <div class="stat-body" hx-get="{{$.Mount}}/stats/{{.Name}}/label" hx-trigger="load" hx-swap="innerHTML">
+        <p class="muted">Loading…</p>
+      </div>
+    </article>
+    {{end}}
+  </div>
+</section>
 {{end}}

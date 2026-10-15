@@ -1,0 +1,33 @@
+{{define "stat_history_chart.html"}}
+<div class="history-card">
+  <div class="history-header">
+    <span class="history-name">{{.Name}}</span>
+    <span class="history-range">{{.Period}}</span>
+  </div>
+  <div class="history-scroll">
+    <svg class="history-chart"
+      viewBox="0 0 {{.Width}} {{.Height}}"
+      xmlns="http://www.w3.org/2000/svg"
+      preserveAspectRatio="none">
+    <style>
+      .h-grid { stroke: var(--border); stroke-width: 1; }
+      .v-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 4 4; }
+      .axis-text { fill: var(--muted); font-size: 11px; font-family: system-ui, sans-serif; }
+      .line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+      .point { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; cursor: default; }
+    </style>
+    {{range .HGrid}}<line class="h-grid" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
+    {{range .VGrid}}<line class="v-grid" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
+    <polyline class="line" points="{{.Polyline}}"></polyline>
+    {{range .Points}}<circle class="point" cx="{{.X}}" cy="{{.Y}}" r="3" title="{{.Title}}"></circle>{{end}}
+    {{range .YLabels}}<text class="axis-text" text-anchor="end" x="{{.X}}" y="{{.Y}}" dominant-baseline="middle">{{.Label}}</text>{{end}}
+    {{range .XLabels}}<text class="axis-text" text-anchor="middle" x="{{.X}}" y="{{.Y}}">{{.Label}}</text>{{end}}
+  </svg>
+  </div>
+  <div class="history-meta">
+    <span><b>min</b> {{.Min}}</span>
+    <span><b>max</b> {{.Max}}</span>
+    <span><b>last</b> {{.Last}}</span>
+  </div>
+</div>
+{{end}}

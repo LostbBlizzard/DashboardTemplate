@@ -33,14 +33,23 @@ type StatCallback func(ctx context.Context) (StatPoint, error)
 
 // DashStat configures one dashboard metric: name, refresh interval, data source, and chart style.
 type DashStat struct {
-	Name                               string
-	Group                              string
-	RunInBackround                     bool
+	Name  string
+	Group string
+	// RunInBackround samples Callback on Interval even when no one is viewing the UI
+	// and stores points in SettingsDB so the overview can show day/week/month/all-time history.
+	RunInBackround bool
+	// RunInBackroundIntervalBeforeRemove is how long stored samples are kept.
+	// Zero defaults to 30 days when RunInBackround is true.
 	RunInBackroundIntervalBeforeRemove time.Duration
 
 	Interval  time.Duration
 	Callback  StatCallback
 	GraphType GraphType
+}
+
+type MiniDashStat struct {
+	Name      string
+	StatPoint StatPoint
 }
 
 // ControlKind is the widget type for a DashControl.
@@ -102,6 +111,9 @@ type SpreadsheetObject struct {
 	// Editable enables inline cell editing (requires Table + PrimaryKey; admin when AdminPassword is set).
 	Editable   bool
 	PrimaryKey string
+	// Default sort field and direction (asc/desc). Can be overridden via ?sort=&dir= query params.
+	SortField     string
+	SortDirection string
 
 	// Can be null it will just use the DataDB
 	DB *sql.DB
@@ -110,7 +122,7 @@ type SpreadsheetObject struct {
 type DynamicStatCallback_r struct {
 	// can be "" for no grouping
 	Groupname string
-	Stats     []DashStat
+	Stats     []MiniDashStat
 }
 
 // StatCallback fetches the current stat reading for HTMX polling.

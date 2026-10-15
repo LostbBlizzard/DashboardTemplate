@@ -1,13 +1,15 @@
 {{define "layout.html"}}
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Shell.Name}}</title>
-  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <script src="{{.Shell.Mount}}/static/htmx.min.js"></script>
   <link rel="stylesheet" href="{{.Shell.Mount}}/static/dashboard.css">
 </head>
+
 <body class="dash-shell">
   <aside class="sidebar">
     <div class="sidebar-brand">{{.Shell.Name}}</div>
@@ -16,11 +18,7 @@
       <div class="nav-group-label">{{.Label}}</div>
       {{range .Items}}
       <a class="nav-link{{if and (eq $.Shell.ActiveView .Kind) (eq $.Shell.ActiveID .ID)}} active{{end}}"
-         href="{{.Path}}"
-         hx-get="{{.Path}}"
-         hx-target="#main"
-         hx-push-url="true"
-         hx-swap="innerHTML">{{.Label}}</a>
+        href="{{.Path}}" hx-get="{{.Path}}" hx-target="#main" hx-push-url="true" hx-swap="innerHTML">{{.Label}}</a>
       {{end}}
     </div>
     {{end}}
@@ -42,7 +40,124 @@
       {{if eq .Shell.ActiveView "controls"}}{{template "view_controls.html" .Inner}}{{end}}
       {{if eq .Shell.ActiveView "admin"}}{{template "view_admin_layout.html" .Inner}}{{end}}
     </main>
+
+    <div id="history-popup" class="popup-overlay" onclick="closeHistory(event)">
+      <div class="popup">
+        <button class="close-btn" onclick="closeHistory()">×</button>
+        <div class="popup-header">
+          <h3 id="history-title">History</h3>
+          <div class="zoom-controls">
+            <button class="zoom-btn" onclick="zoomHistory(-1)" title="Zoom out">−</button>
+            <span class="zoom-level" id="zoom-level">1×</span>
+            <button class="zoom-btn" onclick="zoomHistory(1)" title="Zoom in">+</button>
+          </div>
+        </div>
+        <div id="history-content" class="history-content">
+          <p class="muted">Click a stat's history badge to view its history.</p>
+        </div>
+      </div>
+    </div>
   </div>
 </body>
+
+<script>
+  let historyZoom = 1;
+  let historyStatName = '';
+  let historyStatMount = '';
+  let historyStatRange = '';
+
+  function openHistory(el) {
+    historyStatName = el.dataset.name;
+    historyStatMount = el.dataset.mount;
+    historyStatRange = el.dataset.range;
+    historyZoom = 1;
+    document.getElementById("zoom-level").textContent = "1×";
+    const popup = document.getElementById("history-popup");
+    const title = document.getElementById("history-title");
+    const content = document.getElementById("history-content");
+    title.textContent = el.dataset.name + " history";
+    content.innerHTML = '<p class="muted">Loading…</p>';
+    popup.classList.add("open");
+    fetchHistoryChart();
+  }
+
+  function fetchHistoryChart() {
+    htmx.ajax("GET",
+      historyStatMount + "/stats/" + historyStatName + "/history?range=" + historyStatRange + "&zoom=" + historyZoom,
+      { target: "#history-content" });
+  }
+
+  function zoomHistory(delta) {
+    historyZoom = Math.max(0.25, Math.min(4, historyZoom + delta));
+    document.getElementById("zoom-level").textContent = historyZoom + "×";
+    fetchHistoryChart();
+  }
+
+  function openDynamicStats(el) {
+    const popup = document.getElementById("history-popup");
+    const title = document.getElementById("history-title");
+    const content = document.getElementById("history-content");
+    title.textContent = el.dataset.name;
+    content.innerHTML = '<p class="muted">Loading…</p>';
+    popup.classList.add("open");
+    htmx.ajax("GET",
+      el.dataset.mount + "/view/dynamic-stats/" + el.dataset.name,
+      { target: "#history-content" });
+  }
+
+  function closeHistory(event) {
+    if (!event || event.target === event.currentTarget) {
+      document.getElementById("history-popup")
+        .classList.remove("open");
+    }
+  }
+
+  // Custom tooltip for history chart points.
+  const historyTooltip = document.createElement("div");
+  historyTooltip.id = "history-tooltip";
+  historyTooltip.style.cssText =
+    "position: fixed; pointer-events: none; padding: 6px 10px; border-radius: 6px; " +
+    "background: var(--panel); color: var(--text); border: 1px solid var(--border); " +
+    "font-size: 0.85rem; font-family: system-ui, sans-serif; white-space: nowrap; " +
+    "z-index: 1001; display: none; box-shadow: 0 2px 8px rgba(0,0,0,0.4);";
+  document.body.appendChild(historyTooltip);
+
+  document.addEventListener("mouseover", function (e) {
+    if (e.target.classList.contains("point")) {
+      const title = e.target.getAttribute("title") || "";
+      const parts = title.split(" — ");
+      historyTooltip.innerHTML =
+        '<div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 2px;">' +
+        escapeHtml(parts[0]) + "</div>" +
+        '<div style="font-weight: 700;">' + escapeHtml(parts[1] || title) + "</div>";
+      historyTooltip.style.display = "block";
+      moveHistoryTooltip(e);
+    }
+  });
+
+  document.addEventListener("mousemove", function (e) {
+    if (historyTooltip.style.display === "block") {
+      moveHistoryTooltip(e);
+    }
+  });
+
+  document.addEventListener("mouseout", function (e) {
+    if (e.target.classList.contains("point")) {
+      historyTooltip.style.display = "none";
+    }
+  });
+
+  function moveHistoryTooltip(e) {
+    const x = e.clientX + 12;
+    const y = e.clientY + 12;
+    historyTooltip.style.left = Math.min(x, window.innerWidth - historyTooltip.offsetWidth - 8) + "px";
+    historyTooltip.style.top = Math.min(y, window.innerHeight - historyTooltip.offsetHeight - 8) + "px";
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+</script>
+
 </html>
 {{end}}

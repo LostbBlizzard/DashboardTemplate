@@ -11,9 +11,59 @@ type viewFrame struct {
 	Inner any
 }
 
+type statsPeriodOption struct {
+	ID    string
+	Label string
+}
+
 type statsViewData struct {
-	Mount  string
-	Groups []statGroupView
+	Mount         string
+	Period        string
+	HasBackground bool
+	Periods       []statsPeriodOption
+	Groups        []statGroupView
+	DynStats      []DynamicDashStat
+}
+
+func statsPeriodOptions() []statsPeriodOption {
+	return []statsPeriodOption{
+		{ID: string(statPeriodLive), Label: "Live"},
+		{ID: string(statPeriodDay), Label: "1 day"},
+		{ID: string(statPeriodWeek), Label: "1 week"},
+		{ID: string(statPeriodMonth), Label: "1 month"},
+		{ID: string(statPeriodAll), Label: "All time"},
+	}
+}
+
+func (d *dashboard) statsViewFromRequest(r *http.Request) statsViewData {
+	groups := d.snapshotPersisted().statsGrouped()
+	if !d.can_beviewed(r) {
+		groups = []statGroupView{}
+	}
+	hasBG := false
+	for _, g := range groups {
+		for _, s := range g.Stats {
+			if s.Background {
+				hasBG = true
+				break
+			}
+		}
+	}
+	period := parseStatPeriod(r.URL.Query().Get("range"))
+
+	dynStats := make([]DynamicDashStat, 0, len(d.dynstats))
+	for _, s := range d.dynstats {
+		dynStats = append(dynStats, s)
+	}
+
+	return statsViewData{
+		Mount:         d.mount,
+		Period:        string(period),
+		HasBackground: hasBG,
+		Periods:       statsPeriodOptions(),
+		Groups:        groups,
+		DynStats:      dynStats,
+	}
 }
 
 func (d *dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -22,28 +72,11 @@ func (d *dashboard) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	groups := d.snapshotPersisted().statsGrouped()
-	if !d.can_beviewed(r) {
-		groups = []statGroupView{}
-	}
-
-	d.renderView(w, r, "stats", "overview", statsViewData{
-		Mount:  d.mount,
-		Groups: groups,
-	}, "view_stats.html")
+	d.renderView(w, r, "stats", "overview", d.statsViewFromRequest(r), "view_stats.html")
 }
 
 func (d *dashboard) handleViewStats(w http.ResponseWriter, r *http.Request) {
-	groups := d.snapshotPersisted().statsGrouped()
-
-	if !d.can_beviewed(r) {
-		groups = []statGroupView{}
-	}
-
-	d.renderView(w, r, "stats", "overview", statsViewData{
-		Mount:  d.mount,
-		Groups: groups,
-	}, "view_stats.html")
+	d.renderView(w, r, "stats", "overview", d.statsViewFromRequest(r), "view_stats.html")
 }
 
 func (d *dashboard) handleViewSheet(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +155,7 @@ type statFragmentData struct {
 	Name       string
 	GraphType  GraphType
 	Interval   time.Duration
+	Period     string
 	Point      StatPoint
 	Series     []float64
 	BarHeights []int
@@ -138,18 +172,59 @@ func (d *dashboard) handleStatFragment(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 
-	point, err := stat.Callback(ctx)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	period := parseStatPeriod(r.URL.Query().Get("range"))
+
+	var (
+		point  StatPoint
+		series []float64
+	)
+
+	if stat.RunInBackround {
+		samples, err := loadStatHistory(ctx, d.cfg.SettingsDB, name, period, histChartPoints)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if len(samples) == 0 {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			if err := d.templates.ExecuteTemplate(w, "stat_empty.html", statFragmentData{
+				Mount:    d.mount,
+				Name:     stat.Name,
+				Interval: stat.Interval,
+				Period:   string(period),
+			}); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+			}
+			return
+		}
+		latest := samples[len(samples)-1]
+		if cur, ok, err := loadLatestStatSample(ctx, d.cfg.SettingsDB, name); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		} else if ok {
+			latest = cur
+		}
+		point = StatPoint{Value: latest.Value, Label: latest.Label}
+		series = make([]float64, len(samples))
+		for i, s := range samples {
+			series[i] = s.Value
+		}
+	} else {
+		var err error
+		point, err = stat.Callback(ctx)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		series = d.appendSeries(name, point.Series, point.Value)
 	}
 
-	series := d.appendSeries(name, point.Series, point.Value)
 	data := statFragmentData{
 		Mount:      d.mount,
 		Name:       stat.Name,
 		GraphType:  stat.GraphType,
 		Interval:   stat.Interval,
+		Period:     string(period),
 		Point:      point,
 		Series:     series,
 		BarHeights: normalizeHeights(series),
@@ -157,15 +232,25 @@ func (d *dashboard) handleStatFragment(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	tpl := "stat_number.html"
-	switch stat.GraphType {
-	case GraphLine, GraphSpark:
-		tpl = "stat_line.html"
-	case GraphBar:
-		tpl = "stat_bar.html"
-	case GaugeIndicator:
-		tpl = "gauge.html"
-	case ProgressRing:
-		tpl = "progressring.html"
+	graph := stat.GraphType
+	if stat.RunInBackround && period != statPeriodLive {
+		switch graph {
+		case GraphBar:
+			tpl = "stat_bar.html"
+		default:
+			tpl = "stat_line.html"
+		}
+	} else {
+		switch graph {
+		case GraphLine, GraphSpark:
+			tpl = "stat_line.html"
+		case GraphBar:
+			tpl = "stat_bar.html"
+		case GaugeIndicator:
+			tpl = "gauge.html"
+		case ProgressRing:
+			tpl = "progressring.html"
+		}
 	}
 	if err := d.templates.ExecuteTemplate(w, tpl, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -224,10 +309,19 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 
+	sortField := r.URL.Query().Get("sort")
+	if sortField == "" {
+		sortField = obj.SortField
+	}
+	sortDir := r.URL.Query().Get("dir")
+	if sortDir == "" {
+		sortDir = obj.SortDirection
+	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page)
+	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page, sortField, sortDir)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

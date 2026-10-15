@@ -26,10 +26,11 @@ type persistedConfig struct {
 }
 
 type persistedStatMeta struct {
-	Name      string    `json:"name"`
-	GraphType GraphType `json:"graph_type"`
-	Interval  string    `json:"interval"`
-	Group     string    `json:"group"`
+	Name       string    `json:"name"`
+	GraphType  GraphType `json:"graph_type"`
+	Interval   string    `json:"interval"`
+	Group      string    `json:"group"`
+	Background bool      `json:"background"`
 }
 
 type persistedStatLayout struct {
@@ -113,10 +114,11 @@ func (cfg Settings) toPersisted() persistedConfig {
 	layout := make([]persistedStatLayout, 0, len(cfg.Stats))
 	for i, s := range cfg.Stats {
 		stats = append(stats, persistedStatMeta{
-			Name:      s.Name,
-			GraphType: s.GraphType,
-			Interval:  s.Interval.String(),
-			Group:     s.Group,
+			Name:       s.Name,
+			GraphType:  s.GraphType,
+			Interval:   s.Interval.String(),
+			Group:      s.Group,
+			Background: s.RunInBackround,
 		})
 		layout = append(layout, persistedStatLayout{
 			Name:  s.Name,
@@ -164,9 +166,10 @@ func (p *persistedConfig) mergeFromConfig(cfg Settings) {
 	for _, s := range cfg.Stats {
 		meta, ok := statMeta[s.Name]
 		if !ok {
-			meta = persistedStatMeta{Name: s.Name, GraphType: s.GraphType, Interval: s.Interval.String(), Group: s.Group}
+			meta = persistedStatMeta{Name: s.Name, GraphType: s.GraphType, Interval: s.Interval.String(), Group: s.Group, Background: s.RunInBackround}
 		}
 		meta.Name = s.Name
+		meta.Background = s.RunInBackround
 		if s.GraphType != "" {
 			meta.GraphType = s.GraphType
 		}

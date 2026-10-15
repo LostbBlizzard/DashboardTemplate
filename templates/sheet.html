@@ -3,11 +3,11 @@
     mode{{end}}</span>
   <div class="pager">
     {{if gt .Page 1}}
-    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}{{if .EditMode}}&amp;edit=1{{end}}"
+    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}{{if .EditMode}}&amp;edit=1{{end}}"
       hx-target="closest .sheet-wrap" hx-swap="innerHTML">Prev</button>
     {{end}}
     {{if .HasNext}}
-    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}{{if .EditMode}}&amp;edit=1{{end}}"
+    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}{{if .EditMode}}&amp;edit=1{{end}}"
       hx-target="closest .sheet-wrap" hx-swap="innerHTML">Next</button>
     {{end}}
   </div>
@@ -16,7 +16,19 @@
   <table class="sheet">
     <thead>
       <tr>
-        {{range .Columns}}<th>{{.}}</th>{{end}}
+        {{range .Columns}}
+        {{if eq . $.SortField}}
+        <th class="sort-header sorted-{{$.SortDir}}">
+          <a hx-get="{{$.Mount}}/sheet/{{$.ObjectID}}?sort={{.}}&amp;dir={{if eq $.SortDir "asc"}}desc{{else}}asc{{end}}{{if $.EditMode}}&amp;edit=1{{end}}"
+            hx-target="closest .sheet-wrap" hx-swap="innerHTML">{{.}}</a>
+        </th>
+        {{else}}
+        <th class="sort-header">
+          <a hx-get="{{$.Mount}}/sheet/{{$.ObjectID}}?sort={{.}}&amp;dir=asc{{if $.EditMode}}&amp;edit=1{{end}}"
+            hx-target="closest .sheet-wrap" hx-swap="innerHTML">{{.}}</a>
+        </th>
+        {{end}}
+        {{end}}
       </tr>
     </thead>
     <tbody>

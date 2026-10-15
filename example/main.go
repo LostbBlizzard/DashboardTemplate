@@ -39,20 +39,24 @@ func main() {
 		AdminPassword: "secret",
 		Stats: []dashboard.DashStat{
 			{
-				Name:      "queue_depth",
-				Group:     "Workers",
-				Interval:  5 * time.Second,
-				GraphType: dashboard.GraphLine,
+				Name:                               "queue_depth",
+				Group:                              "Workers",
+				Interval:                           2 * time.Second,
+				GraphType:                          dashboard.GraphLine,
+				RunInBackround:                     true,
+				RunInBackroundIntervalBeforeRemove: 90 * 24 * time.Hour,
 				Callback: func(ctx context.Context) (dashboard.StatPoint, error) {
 					v := rand.Float64()*100 + float64(time.Now().Unix()%10)
 					return dashboard.StatPoint{Value: v, Label: "jobs"}, nil
 				},
 			},
 			{
-				Name:      "error_rate",
-				Group:     "Workers",
-				Interval:  10 * time.Second,
-				GraphType: dashboard.GraphNumber,
+				Name:                               "error_rate",
+				Group:                              "Workers",
+				Interval:                           3 * time.Second,
+				GraphType:                          dashboard.GraphNumber,
+				RunInBackround:                     true,
+				RunInBackroundIntervalBeforeRemove: 90 * 24 * time.Hour,
 				Callback: func(ctx context.Context) (dashboard.StatPoint, error) {
 					return dashboard.StatPoint{Value: rand.Float64() * 3, Label: "%"}, nil
 				},
@@ -67,7 +71,7 @@ func main() {
 		Controls: []dashboard.DashControl{
 			{
 				ID: "refresh_cache", Label: "Refresh cache", Kind: dashboard.ControlButton,
-				Callback: func(ctx context.Context, v dashboard.ControlValue) error {
+				Callback: func(ctx dashboard.UserContext, v dashboard.ControlValue) error {
 					log.Println("cache refresh triggered")
 					return nil
 				},
@@ -78,7 +82,7 @@ func main() {
 				Current: func(ctx context.Context) (dashboard.ControlValue, error) {
 					return dashboard.ControlValue{Int: 4}, nil
 				},
-				Callback: func(ctx context.Context, v dashboard.ControlValue) error {
+				Callback: func(ctx dashboard.UserContext, v dashboard.ControlValue) error {
 					log.Printf("set workers to %d", v.Int)
 					return nil
 				},
@@ -89,7 +93,7 @@ func main() {
 				Current: func(ctx context.Context) (dashboard.ControlValue, error) {
 					return dashboard.ControlValue{String: "dry-run"}, nil
 				},
-				Callback: func(ctx context.Context, v dashboard.ControlValue) error {
+				Callback: func(ctx dashboard.UserContext, v dashboard.ControlValue) error {
 					log.Printf("mode -> %s", v.String)
 					return nil
 				},
@@ -101,6 +105,33 @@ func main() {
 	})
 	if err != nil {
 		log.Fatal(err)
+	}
+
+	var sampleCount int
+	if err := settingsDB.QueryRow(`SELECT COUNT(*) FROM dash_stat_samples`).Scan(&sampleCount); err != nil {
+		log.Fatal(err)
+	}
+	if sampleCount < 100 {
+		now := time.Now()
+		for _, name := range []string{"queue_depth", "error_rate"} {
+			label := "jobs"
+			if name == "error_rate" {
+				label = "%"
+			}
+			for i := 40 * 24; i > 0; i-- {
+				ts := now.Add(-time.Duration(i) * time.Hour).UnixMilli()
+				v := rand.Float64() * 3
+				if name == "queue_depth" {
+					v = 40 + rand.Float64()*40 + float64(i%24)
+				}
+				if _, err := settingsDB.Exec(
+					`INSERT INTO dash_stat_samples (stat_name, ts, value, label) VALUES (?, ?, ?, ?)`,
+					name, ts, v, label,
+				); err != nil {
+					log.Fatal(err)
+				}
+			}
+		}
 	}
 
 	log.Println("http://localhost:8080/dashboard/  (admin password: secret)")
