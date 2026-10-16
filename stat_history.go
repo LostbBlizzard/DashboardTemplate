@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 )
@@ -245,6 +246,7 @@ type statHistoryChartData struct {
 
 type chartPoint struct {
 	X, Y   float64
+	LabelY float64 // Y position for the value label text below the point
 	Value  float64
 	Title  string
 }
@@ -256,6 +258,32 @@ type chartLine struct {
 type chartLabel struct {
 	X, Y   float64
 	Label  string
+}
+
+// niceTick rounds a range up to a "nice" set of 3 evenly spaced ticks so the
+// y-axis labels read as clean numbers (e.g. 20, 40, 60) rather than raw data
+// extremes like 18.33, 39.50, 60.67.
+func niceTick(minVal, maxVal float64) (float64, float64, float64) {
+	span := maxVal - minVal
+	if span < 1 {
+		span = 1
+	}
+	// Pick a step magnitude of 1, 2, or 5 times a power of ten.
+	pow := math.Pow(10, math.Floor(math.Log10(span/2)))
+	for _, step := range []float64{1, 2, 5, 10} {
+		cand := step * pow
+		if cand >= span/2 {
+			span = cand
+			break
+		}
+	}
+	lo := math.Floor(minVal/span) * span
+	hi := math.Ceil(maxVal/span) * span
+	if hi == lo {
+		hi += span
+	}
+	mid := (lo + hi) / 2
+	return hi, mid, lo
 }
 
 // buildStatHistoryChartData computes chart geometry and labels from history
@@ -296,16 +324,14 @@ func buildStatHistoryChartData(samples []histSample, width, height int) statHist
 
 	last := samples[len(samples)-1]
 
-	// Y axis: min / mid / max labels with matching gridlines.
-	yVals := []float64{maxVal, (minVal + maxVal) / 2, minVal}
-	yLabels := make([]chartLabel, 3)
-	for i, v := range yVals {
-		y := padTop + (maxVal-v)/(maxVal-minVal)*plotH
-		yLabels[i] = chartLabel{
-			X:     padLeft - 8,
-			Y:     y,
-			Label: fmt.Sprintf("%.2f", v),
-		}
+	// Y axis: nice round tick labels (top/mid/bottom) with matching gridlines,
+	// computed from the data extremes so points always sit inside the plot.
+	yTop, yMid, yBot := niceTick(minVal, maxVal)
+	ySpan := yTop - yBot
+	yLabels := []chartLabel{
+		{X: padLeft - 8, Y: padTop, Label: fmt.Sprintf("%.2f", yTop)},
+		{X: padLeft - 8, Y: padTop + plotH/2, Label: fmt.Sprintf("%.2f", yMid)},
+		{X: padLeft - 8, Y: padTop + plotH, Label: fmt.Sprintf("%.2f", yBot)},
 	}
 	var hGrid []chartLine
 	for _, l := range yLabels {
@@ -333,14 +359,15 @@ func buildStatHistoryChartData(samples []histSample, width, height int) statHist
 	var sb strings.Builder
 	for i, s := range samples {
 		x := padLeft + float64(s.TS-minTS)/tsSpan*plotW
-		y := padTop + (maxVal-s.Value)/(maxVal-minVal)*plotH
+		y := padTop + (yTop-s.Value)/ySpan*plotH
 		if i > 0 {
 			sb.WriteString(" ")
 		}
 		fmt.Fprintf(&sb, "%.2f,%.2f", x, y)
 		pts = append(pts, chartPoint{
-			X:    x,
-			Y:    y,
+			X:     x,
+			Y:     y,
+			LabelY: y + 9,
 			Value: s.Value,
 			Title: fmt.Sprintf("%s — %.2f", formatTS(s.TS, minTS), s.Value),
 		})

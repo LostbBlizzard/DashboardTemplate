@@ -685,11 +685,14 @@ table.sheet th {
     gap: 0.5rem;
 }
 .zoom-btn {
+    box-sizing: border-box;
     background: var(--panel);
     border: 1px solid var(--border);
     color: var(--text);
     width: 28px;
     height: 28px;
+    min-width: 28px;
+    min-height: 28px;
     border-radius: 4px;
     cursor: pointer;
     font-size: 1rem;
@@ -703,6 +706,17 @@ table.sheet th {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
+}
+.zoom-btn:active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    /* Keep size identical on press — no transform/scale so the button
+       never grows or shrinks when clicked. */
+}
+.zoom-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 .zoom-level {
     font-size: 0.85rem;

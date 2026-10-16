@@ -15,11 +15,13 @@
       .axis-text { fill: var(--muted); font-size: 11px; font-family: system-ui, sans-serif; }
       .line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
       .point { fill: var(--accent); stroke: var(--panel); stroke-width: 1.5; cursor: default; }
+      .point-label { fill: var(--muted); font-size: 8px; font-family: system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
     </style>
     {{range .HGrid}}<line class="h-grid" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
     {{range .VGrid}}<line class="v-grid" x1="{{.X1}}" y1="{{.Y1}}" x2="{{.X2}}" y2="{{.Y2}}"></line>{{end}}
     <polyline class="line" points="{{.Polyline}}"></polyline>
     {{range .Points}}<circle class="point" cx="{{.X}}" cy="{{.Y}}" r="3" title="{{.Title}}"></circle>{{end}}
+    {{range .Points}}<text class="point-label" x="{{.X}}" y="{{.LabelY}}">{{printf "%.2f" .Value}}</text>{{end}}
     {{range .YLabels}}<text class="axis-text" text-anchor="end" x="{{.X}}" y="{{.Y}}" dominant-baseline="middle">{{.Label}}</text>{{end}}
     {{range .XLabels}}<text class="axis-text" text-anchor="middle" x="{{.X}}" y="{{.Y}}">{{.Label}}</text>{{end}}
   </svg>

@@ -287,10 +287,10 @@ func (d *dashboard) handleStatLabelFragment(w http.ResponseWriter, r *http.Reque
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := d.templates.ExecuteTemplate(w, "stat_number.html", statFragmentData{
-		Mount:   d.mount,
-		Name:    stat.Name,
-		Point:   point,
-		Period:  string(statPeriodLive),
+		Mount:  d.mount,
+		Name:   stat.Name,
+		Point:  point,
+		Period: string(statPeriodLive),
 	}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
@@ -337,7 +337,7 @@ func (d *dashboard) handleViewDynamicStats(w http.ResponseWriter, r *http.Reques
 			order = append(order, key)
 		}
 		for _, s := range g.Stats {
-			point, err := s.Callback(ctx)
+			point := s.StatPoint
 			value := ""
 			if err == nil {
 				value = fmt.Sprintf("%.2f", point.Value)
@@ -374,4 +374,3 @@ func (d *dashboard) dynStatByName(name string) (DynamicDashStat, bool) {
 	s, ok := d.dynstats[name]
 	return s, ok
 }
-
