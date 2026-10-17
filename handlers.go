@@ -318,10 +318,16 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 		sortDir = obj.SortDirection
 	}
 
+	searchCol := r.URL.Query().Get("search_col")
+	if searchCol != "" && !isSafeIdent(searchCol) {
+		searchCol = ""
+	}
+	searchVal := r.URL.Query().Get("search_val")
+
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page, sortField, sortDir)
+	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page, sortField, sortDir, searchCol, searchVal)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -331,6 +337,11 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 	table.EditMode = editMode && obj.Editable
 	table.UploadMode = uploadMode && obj.Editable
 	table.CanEdit = obj.Editable && (d.cfg.AdminPassword == "" || d.validAdminSession(r))
+	table.SearchCol = searchCol
+	table.SearchVal = searchVal
+	if table.SearchCol == "" && len(table.Columns) > 0 {
+		table.SearchCol = table.Columns[0]
+	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := d.templates.ExecuteTemplate(w, "sheet.html", table); err != nil {

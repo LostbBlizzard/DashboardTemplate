@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -111,6 +112,8 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 	tmpl, err := template.New("").Funcs(template.FuncMap{
 		"add": func(a, b int) int { return a + b },
 		"sub": func(a, b int) int { return a - b },
+		// urlq encodes a value for safe use in a query string (used by sheet search links).
+		"urlq": url.QueryEscape,
 	}).ParseFS(templatesFS, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("dashboardtemplate: parse templates: %w", err)

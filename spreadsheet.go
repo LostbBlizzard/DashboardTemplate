@@ -32,9 +32,13 @@ type sheetView struct {
 	PKColumn   string
 	SortField  string
 	SortDir    string
+	// SearchCol is the column the active search is restricted to (empty when none).
+	SearchCol string
+	// SearchVal is the active search value.
+	SearchVal string
 }
 
-func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int, sortField, sortDir string) (sheetView, error) {
+func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int, sortField, sortDir, searchCol, searchVal string) (sheetView, error) {
 	pageSize := obj.PageSize
 	if pageSize <= 0 {
 		pageSize = 50
@@ -46,31 +50,37 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 		dir = "desc"
 	}
 
+	// searchCol is validated with isSafeIdent and searchVal is bound as a parameter,
+	// so user-supplied search input cannot inject SQL.
+	var where string
 	var query string
 	var args []any
+	if searchCol != "" && isSafeIdent(searchCol) && searchVal != "" {
+		where = fmt.Sprintf(" WHERE LOWER(CAST(%s AS TEXT)) LIKE LOWER(?)", searchCol)
+		args = append(args, "%"+searchVal+"%")
+	}
+
 	switch {
 	case strings.TrimSpace(obj.Query) != "":
-		query = strings.TrimSpace(obj.Query)
-		hasLimit := strings.Contains(strings.ToUpper(query), "LIMIT")
+		q := strings.TrimSpace(obj.Query)
+		hasLimit := strings.Contains(strings.ToUpper(q), "LIMIT")
 		if sortField != "" && isSafeIdent(sortField) {
-			if hasLimit {
-				query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub ORDER BY %s %s LIMIT ? OFFSET ?", query, sortField, dir)
-			} else {
-				query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub ORDER BY %s %s LIMIT ? OFFSET ?", query, sortField, dir)
-			}
+			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub%s ORDER BY %s %s LIMIT ? OFFSET ?", q, where, sortField, dir)
 			args = append(args, pageSize+1, offset)
 		} else if !hasLimit {
-			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub LIMIT ? OFFSET ?", query)
+			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub%s LIMIT ? OFFSET ?", q, where)
 			args = append(args, pageSize+1, offset)
+		} else {
+			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub%s", q, where)
 		}
 	case obj.Table != "":
 		if !isSafeIdent(obj.Table) {
 			return sheetView{}, fmt.Errorf("invalid table name %q", obj.Table)
 		}
 		if sortField != "" && isSafeIdent(sortField) {
-			query = fmt.Sprintf("SELECT * FROM %s ORDER BY %s %s LIMIT ? OFFSET ?", obj.Table, sortField, dir)
+			query = fmt.Sprintf("SELECT * FROM %s%s ORDER BY %s %s LIMIT ? OFFSET ?", obj.Table, where, sortField, dir)
 		} else {
-			query = fmt.Sprintf("SELECT * FROM %s LIMIT ? OFFSET ?", obj.Table)
+			query = fmt.Sprintf("SELECT * FROM %s%s LIMIT ? OFFSET ?", obj.Table, where)
 		}
 		args = append(args, pageSize+1, offset)
 	default:
@@ -141,14 +151,16 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 	}
 
 	return sheetView{
-		Title:      title,
-		Columns:    cols,
-		Rows:       data,
-		Page:       page,
-		HasNext:    hasNext,
-		PKColumn:   obj.PrimaryKey,
-		SortField:  sortField,
-		SortDir:    dir,
+		Title:     title,
+		Columns:   cols,
+		Rows:      data,
+		Page:      page,
+		HasNext:   hasNext,
+		PKColumn:  obj.PrimaryKey,
+		SortField: sortField,
+		SortDir:   dir,
+		SearchCol: searchCol,
+		SearchVal: searchVal,
 	}, nil
 }
 

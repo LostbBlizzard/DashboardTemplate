@@ -1,13 +1,28 @@
 <div class="sheet-toolbar">
-  <span class="muted">Page {{.Page}}{{if .EditMode}} · edit mode{{end}} {{if .UploadMode}} · object as string
-    mode{{end}}</span>
+  <span class="muted">
+    Page {{.Page}}{{if .EditMode}} · edit mode{{end}} {{if .UploadMode}} · object as string
+    mode{{end}}{{if .SearchVal}} · searching {{.SearchCol}} for "{{.SearchVal}}"{{end}}
+  </span>
+  <div class="sheet-search"
+    hx-get="{{.Mount}}/sheet/{{.ObjectID}}?sort={{.SortField}}&amp;dir={{.SortDir}}&amp;page=1{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
+    hx-trigger="change keyup delay:300ms"
+    hx-include="[name='search_col'], [name='search_val']"
+    hx-target="closest .sheet-wrap" hx-swap="innerHTML">
+    <label class="muted">Search</label>
+    <select name="search_col">
+      {{range .Columns}}
+      <option value="{{.}}" {{if eq . $.SearchCol}}selected{{end}}>{{.}}</option>
+      {{end}}
+    </select>
+    <input name="search_val" value="{{.SearchVal}}" placeholder="contains…">
+  </div>
   <div class="pager">
     {{if gt .Page 1}}
-    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}{{if .EditMode}}&amp;edit=1{{end}}"
+    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
       hx-target="closest .sheet-wrap" hx-swap="innerHTML">Prev</button>
     {{end}}
     {{if .HasNext}}
-    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}{{if .EditMode}}&amp;edit=1{{end}}"
+    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
       hx-target="closest .sheet-wrap" hx-swap="innerHTML">Next</button>
     {{end}}
   </div>
