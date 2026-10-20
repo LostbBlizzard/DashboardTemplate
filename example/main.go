@@ -25,8 +25,10 @@ func main() {
 
 	ctx := context.Background()
 	if _, err := dataDB.ExecContext(ctx, `
-		CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total REAL);
-		INSERT INTO orders (customer, total) VALUES ('Acme', 120.5), ('Globex', 89.0);
+		CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, total REAL, created_at TEXT);
+		INSERT INTO orders (customer, total, created_at) VALUES
+			  ('Acme', 120.5, '2026-10-20 10:00:00'),
+			  ('Globex', 89.0, '2026-10-20 14:30:00');
 	`); err != nil {
 		log.Fatal(err)
 	}

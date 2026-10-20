@@ -28,7 +28,7 @@ func queryRawSQL(ctx context.Context, db *sql.DB, query string) ([]string, [][]s
 		}
 		line := make([]string, len(cols))
 		for i, v := range dest {
-			line[i] = cellString(v)
+			line[i] = cellString(v, false)
 		}
 		data = append(data, line)
 	}

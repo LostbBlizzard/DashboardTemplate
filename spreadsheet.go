@@ -5,8 +5,33 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 )
+
+// tzLayouts are the timestamp layouts recognized in sheet cell values.
+// All of them include a time component, so bare dates are never converted.
+// Values without a zone are interpreted as UTC, as stored in the database.
+var tzLayouts = []string{
+	"2006-01-02T15:04:05.999999999Z07:00",
+	"2006-01-02T15:04:05Z07:00",
+	"2006-01-02T15:04:05.999999999",
+	"2006-01-02T15:04:05",
+	"2006-01-02 15:04:05.999999999",
+	"2006-01-02 15:04:05",
+	"2006-01-02 15:04",
+}
+
+// parseTimeUTC parses s as a timestamp stored in UTC. Layouts without a zone
+// leave the time in UTC; layouts with a zone are converted to the instant.
+func parseTimeUTC(s string) (time.Time, bool) {
+	for _, layout := range tzLayouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
 
 type sheetRow_Col struct {
 	Value string
@@ -36,9 +61,14 @@ type sheetView struct {
 	SearchCol string
 	// SearchVal is the active search value.
 	SearchVal string
+	// TZ is the active time display mode: "utc" shows stored values as-is,
+	// anything else (default) converts stored UTC times to local time.
+	TZ string
 }
 
-func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int, sortField, sortDir, searchCol, searchVal string) (sheetView, error) {
+// tz is "utc" to show stored timestamps as-is; any other value (default)
+// converts timestamps found in the database to local time.
+func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cfg *Settings, page int, sortField, sortDir, searchCol, searchVal, tz string) (sheetView, error) {
 	pageSize := obj.PageSize
 	if pageSize <= 0 {
 		pageSize = 50
@@ -49,6 +79,8 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 	if strings.EqualFold(sortDir, "desc") {
 		dir = "desc"
 	}
+
+	localtime := tz != "utc"
 
 	// searchCol is validated with isSafeIdent and searchVal is bound as a parameter,
 	// so user-supplied search input cannot inject SQL.
@@ -121,7 +153,7 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 		pk := ""
 		for i, v := range dest {
 			o := sheetRow_Col{}
-			o.Value = cellString(v)
+			o.Value = cellString(v, localtime)
 
 			link, err := cfg.GetRawFileMaping(ctx, obj.Table, cols[i], o.Value)
 			if err != nil {
@@ -161,19 +193,39 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 		SortDir:   dir,
 		SearchCol: searchCol,
 		SearchVal: searchVal,
+		TZ:        tz,
 	}, nil
 }
 
-func cellString(v any) string {
+func cellString(v any, localtime bool) string {
 	if v == nil {
 		return ""
 	}
 	switch t := v.(type) {
+	case time.Time:
+		if localtime {
+			t = t.Local()
+		}
+		return t.Format("2006-01-02 15:04:05")
 	case []byte:
-		return string(t)
+		return cellTimeString(string(t), localtime)
+	case string:
+		return cellTimeString(t, localtime)
 	default:
 		return fmt.Sprint(t)
 	}
+}
+
+// cellTimeString converts s to local time when localtime is on and s looks
+// like a timestamp stored in UTC; otherwise s is returned unchanged.
+func cellTimeString(s string, localtime bool) string {
+	if !localtime {
+		return s
+	}
+	if t, ok := parseTimeUTC(s); ok {
+		return t.Local().Format("2006-01-02 15:04:05")
+	}
+	return s
 }
 
 func isSafeIdent(s string) bool {

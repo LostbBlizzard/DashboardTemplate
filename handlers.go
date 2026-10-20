@@ -94,6 +94,7 @@ func (d *dashboard) handleViewSheet(w http.ResponseWriter, r *http.Request) {
 		EditMode:   r.URL.Query().Get("edit") == "1" && d.validAdminSession(r),
 		UploadMode: r.URL.Query().Get("upload") == "1" && d.validAdminSession(r),
 		Admin:      d.validAdminSession(r) || d.cfg.AdminPassword == "",
+		TZ:         r.URL.Query().Get("tz"),
 	}, "view_sheet.html")
 }
 
@@ -265,6 +266,8 @@ type sheetPageData struct {
 	EditMode   bool
 	UploadMode bool
 	Admin      bool
+	// TZ is the requested time display mode ("utc" shows stored values as-is).
+	TZ string
 }
 
 func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +294,10 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "DataDB not configured", http.StatusServiceUnavailable)
 		return
 	}
+
+	// tz=utc shows timestamps exactly as stored in the database; any other
+	// value (the default) converts them to local time.
+	tz := r.URL.Query().Get("tz")
 
 	editMode := r.URL.Query().Get("edit") == "1"
 	if editMode {
@@ -329,7 +336,7 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
-	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page, sortField, sortDir, searchCol, searchVal)
+	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page, sortField, sortDir, searchCol, searchVal, tz)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

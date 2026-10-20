@@ -19,7 +19,7 @@
   {{end}}
 </div>
 <div class="sheet-wrap"
-  hx-get="{{.Mount}}/sheet/{{.ObjectID}}{{if .EditMode}}?edit=1{{end}}{{if .UploadMode}}{{if .EditMode}}&{{else}}?{{end}}upload=1{{end}}"
+  hx-get="{{.Mount}}/sheet/{{.ObjectID}}{{if .EditMode}}?edit=1{{end}}{{if .UploadMode}}{{if .EditMode}}&{{else}}?{{end}}upload=1{{end}}{{if .TZ}}{{if or .EditMode .UploadMode}}&{{else}}?{{end}}tz={{.TZ}}{{end}}"
   hx-trigger="load" hx-swap="innerHTML">
   <p class="muted">Loading table…</p>
 </div>

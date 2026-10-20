@@ -4,9 +4,8 @@
     mode{{end}}{{if .SearchVal}} · searching {{.SearchCol}} for "{{.SearchVal}}"{{end}}
   </span>
   <div class="sheet-search"
-    hx-get="{{.Mount}}/sheet/{{.ObjectID}}?sort={{.SortField}}&amp;dir={{.SortDir}}&amp;page=1{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
-    hx-trigger="change keyup delay:300ms"
-    hx-include="[name='search_col'], [name='search_val']"
+    hx-get="{{.Mount}}/sheet/{{.ObjectID}}?sort={{.SortField}}&amp;dir={{.SortDir}}&amp;page=1{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}{{if .TZ}}&amp;tz={{.TZ}}{{end}}"
+    hx-trigger="change keyup delay:300ms" hx-include="[name='search_col'], [name='search_val']"
     hx-target="closest .sheet-wrap" hx-swap="innerHTML">
     <label class="muted">Search</label>
     <select name="search_col">
@@ -16,13 +15,27 @@
     </select>
     <input name="search_val" value="{{.SearchVal}}" placeholder="contains…">
   </div>
+  <div class="tz-switch" title="On converts them to local time; off shows timestamps exactly as stored;">
+    {{if eq .TZ "utc"}}
+    <input type="checkbox" role="switch"
+      hx-get="{{.Mount}}/sheet/{{.ObjectID}}?sort={{.SortField}}&amp;dir={{.SortDir}}&amp;page={{.Page}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
+      hx-trigger="change" hx-target="closest .sheet-wrap" hx-swap="innerHTML">
+    {{else}}
+    <input type="checkbox" role="switch" checked
+      hx-get="{{.Mount}}/sheet/{{.ObjectID}}?tz=utc&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;page={{.Page}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
+      hx-trigger="change" hx-target="closest .sheet-wrap" hx-swap="innerHTML">
+    {{end}}
+    <span>Local Time</span>
+  </div>
   <div class="pager">
     {{if gt .Page 1}}
-    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
+    <button type="button"
+      hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{sub .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}{{if .TZ}}&amp;tz={{.TZ}}{{end}}"
       hx-target="closest .sheet-wrap" hx-swap="innerHTML">Prev</button>
     {{end}}
     {{if .HasNext}}
-    <button type="button" hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}"
+    <button type="button"
+      hx-get="{{.Mount}}/sheet/{{.ObjectID}}?page={{add .Page 1}}&amp;sort={{.SortField}}&amp;dir={{.SortDir}}&amp;search_col={{urlq .SearchCol}}&amp;search_val={{urlq .SearchVal}}{{if .EditMode}}&amp;edit=1{{end}}{{if .UploadMode}}&amp;upload=1{{end}}{{if .TZ}}&amp;tz={{.TZ}}{{end}}"
       hx-target="closest .sheet-wrap" hx-swap="innerHTML">Next</button>
     {{end}}
   </div>
@@ -34,12 +47,12 @@
         {{range .Columns}}
         {{if eq . $.SortField}}
         <th class="sort-header sorted-{{$.SortDir}}">
-          <a hx-get="{{$.Mount}}/sheet/{{$.ObjectID}}?sort={{.}}&amp;dir={{if eq $.SortDir "asc"}}desc{{else}}asc{{end}}{{if $.EditMode}}&amp;edit=1{{end}}"
+          <a hx-get="{{$.Mount}}/sheet/{{$.ObjectID}}?sort={{.}}&amp;dir={{if eq $.SortDir "asc"}}desc{{else}}asc{{end}}{{if $.EditMode}}&amp;edit=1{{end}}{{if $.TZ}}&amp;tz={{$.TZ}}{{end}}"
             hx-target="closest .sheet-wrap" hx-swap="innerHTML">{{.}}</a>
         </th>
         {{else}}
         <th class="sort-header">
-          <a hx-get="{{$.Mount}}/sheet/{{$.ObjectID}}?sort={{.}}&amp;dir=asc{{if $.EditMode}}&amp;edit=1{{end}}"
+          <a hx-get="{{$.Mount}}/sheet/{{$.ObjectID}}?sort={{.}}&amp;dir=asc{{if $.EditMode}}&amp;edit=1{{end}}{{if $.TZ}}&amp;tz={{$.TZ}}{{end}}"
             hx-target="closest .sheet-wrap" hx-swap="innerHTML">{{.}}</a>
         </th>
         {{end}}
