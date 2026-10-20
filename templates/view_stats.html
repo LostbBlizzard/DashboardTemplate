@@ -1,12 +1,12 @@
 <div class="view-head">
   <h1>Overview</h1>
   {{if .HasBackground}}
-  <div class="range-switch">
-    {{range .Periods}}
-    <a class="range-btn{{if eq $.Period .ID}} active{{end}}" href="{{$.Mount}}/view/stats?range={{.ID}}"
-      hx-get="{{$.Mount}}/view/stats?range={{.ID}}" hx-target="#main" hx-push-url="true"
-      hx-swap="innerHTML">{{.Label}}</a>
-    {{end}}
+  <div class="history-toolbar">
+    <select id="stats-range-preset" onchange="changeStatsRange(this.value)" data-mount="{{$.Mount}}">
+      {{range .Periods}}
+      <option value="{{.ID}}{{if eq $.Period .ID}} selected{{end}}">{{.Label}}</option>
+      {{end}}
+    </select>
   </div>
   {{end}}
 </div>
@@ -22,7 +22,7 @@
           onclick="openHistory(this)"
           data-name="{{.Name}}"
           data-mount="{{$.Mount}}"
-          data-range="{{$.Period}}">history</span>
+          data-preset="{{$.Period}}">history</span>
         {{end}}
       </h3>
       <div class="stat-body" hx-get="{{$.Mount}}/stats/{{.Name}}?range={{$.Period}}"

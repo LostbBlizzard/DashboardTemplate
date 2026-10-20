@@ -25,16 +25,22 @@ CREATE INDEX IF NOT EXISTS dash_stat_samples_name_ts ON dash_stat_samples (stat_
 type statHistoryPeriod string
 
 const (
-	statPeriodLive  statHistoryPeriod = "live"
-	statPeriodDay   statHistoryPeriod = "day"
-	statPeriodWeek  statHistoryPeriod = "week"
-	statPeriodMonth statHistoryPeriod = "month"
-	statPeriodAll   statHistoryPeriod = "all"
+	statPeriodLive   statHistoryPeriod = "live"
+	statPeriod5Min   statHistoryPeriod = "5m"
+	statPeriod30Min  statHistoryPeriod = "30m"
+	statPeriod2Hour  statHistoryPeriod = "2h"
+	statPeriodDay    statHistoryPeriod = "day"
+	statPeriodWeek   statHistoryPeriod = "week"
+	statPeriodMonth  statHistoryPeriod = "month"
+	statPeriod1Month statHistoryPeriod = "1M"
+	statPeriodAll    statHistoryPeriod = "all"
 )
 
 func parseStatPeriod(s string) statHistoryPeriod {
 	switch s {
-	case string(statPeriodDay), string(statPeriodWeek), string(statPeriodMonth), string(statPeriodAll):
+	case string(statPeriod5Min), string(statPeriod30Min), string(statPeriod2Hour),
+		string(statPeriodDay), string(statPeriodWeek), string(statPeriodMonth),
+		string(statPeriod1Month), string(statPeriodAll):
 		return statHistoryPeriod(s)
 	default:
 		return statPeriodLive
@@ -58,11 +64,17 @@ func parseZoom(s string) float64 {
 
 func (p statHistoryPeriod) since(now time.Time) (time.Time, bool) {
 	switch p {
+	case statPeriod5Min:
+		return now.Add(-5 * time.Minute), true
+	case statPeriod30Min:
+		return now.Add(-30 * time.Minute), true
+	case statPeriod2Hour:
+		return now.Add(-2 * time.Hour), true
 	case statPeriodDay:
 		return now.Add(-24 * time.Hour), true
 	case statPeriodWeek:
 		return now.Add(-7 * 24 * time.Hour), true
-	case statPeriodMonth:
+	case statPeriodMonth, statPeriod1Month:
 		return now.Add(-30 * 24 * time.Hour), true
 	case statPeriodAll:
 		return time.Time{}, false
@@ -73,11 +85,17 @@ func (p statHistoryPeriod) since(now time.Time) (time.Time, bool) {
 
 func (p statHistoryPeriod) label() string {
 	switch p {
+	case statPeriod5Min:
+		return "5 min"
+	case statPeriod30Min:
+		return "30 min"
+	case statPeriod2Hour:
+		return "2 hour"
 	case statPeriodDay:
 		return "1 day"
 	case statPeriodWeek:
 		return "1 week"
-	case statPeriodMonth:
+	case statPeriodMonth, statPeriod1Month:
 		return "1 month"
 	case statPeriodAll:
 		return "All time"
@@ -126,6 +144,73 @@ func loadLatestStatSample(ctx context.Context, db *sql.DB, name string) (histSam
 	return s, true, nil
 }
 
+// loadStatHistoryRange loads samples for a stat within [from, to] millis.
+// If from == 0, no lower bound. If to == 0, no upper bound.
+// Results are bucketed to maxPoints and returned in ascending timestamp order.
+func loadStatHistoryRange(ctx context.Context, db *sql.DB, name string, from, to int64, maxPoints int) ([]histSample, error) {
+	if maxPoints <= 0 {
+		maxPoints = histChartPoints
+	}
+
+	where := `stat_name = ?`
+	args := []any{name}
+	if from > 0 {
+		where += ` AND ts >= ?`
+		args = append(args, from)
+	}
+	if to > 0 {
+		where += ` AND ts <= ?`
+		args = append(args, to)
+	}
+
+	var (
+		minTS, maxTS sql.NullInt64
+		count        int
+	)
+	q := `SELECT COUNT(*), MIN(ts), MAX(ts) FROM dash_stat_samples WHERE ` + where
+	if err := db.QueryRowContext(ctx, q, args...).Scan(&count, &minTS, &maxTS); err != nil {
+		return nil, err
+	}
+	if count == 0 || !minTS.Valid || !maxTS.Valid {
+		return nil, nil
+	}
+
+	actualFrom := minTS.Int64
+	actualTo := maxTS.Int64
+	if from > 0 && from > actualFrom {
+		actualFrom = from
+	}
+	if to > 0 && to < actualTo {
+		actualTo = to
+	}
+
+	span := actualTo - actualFrom
+	if span < 1 {
+		span = 1
+	}
+	bucket := span / int64(maxPoints)
+	if bucket < 1 {
+		bucket = 1
+	}
+
+	query := `SELECT MIN(ts), AVG(value) FROM dash_stat_samples WHERE ` + where + ` GROUP BY ts / ? ORDER BY 1 ASC`
+	queryArgs := append(args, bucket)
+	rows, err := db.QueryContext(ctx, query, queryArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []histSample
+	for rows.Next() {
+		var s histSample
+		if err := rows.Scan(&s.TS, &s.Value); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 func loadStatHistory(ctx context.Context, db *sql.DB, name string, period statHistoryPeriod, maxPoints int) ([]histSample, error) {
 	if maxPoints <= 0 {
 		maxPoints = histChartPoints
@@ -157,73 +242,33 @@ func loadStatHistory(ctx context.Context, db *sql.DB, name string, period statHi
 		return out, nil
 	}
 
-	var (
-		minTS, maxTS sql.NullInt64
-		count        int
-	)
-	q := `SELECT COUNT(*), MIN(ts), MAX(ts) FROM dash_stat_samples WHERE stat_name = ?`
-	args := []any{name}
-	if since, ok := period.since(time.Now()); ok {
-		q += ` AND ts >= ?`
-		args = append(args, since.UnixMilli())
-	}
-	if err := db.QueryRowContext(ctx, q, args...).Scan(&count, &minTS, &maxTS); err != nil {
-		return nil, err
-	}
-	if count == 0 || !minTS.Valid || !maxTS.Valid {
-		return nil, nil
-	}
-
-	where := `stat_name = ?`
-	args = []any{name}
-	if since, ok := period.since(time.Now()); ok {
-		where += ` AND ts >= ?`
-		args = append(args, since.UnixMilli())
-	}
-
-	if count <= maxPoints {
-		rows, err := db.QueryContext(ctx,
-			`SELECT ts, value, label FROM dash_stat_samples WHERE `+where+` ORDER BY ts ASC`, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []histSample
-		for rows.Next() {
-			var s histSample
-			if err := rows.Scan(&s.TS, &s.Value, &s.Label); err != nil {
-				return nil, err
-			}
-			out = append(out, s)
-		}
-		return out, rows.Err()
+	now := time.Now()
+	var from, to int64
+	switch period {
+	case statPeriod5Min:
+		from = now.Add(-5 * time.Minute).UnixMilli()
+		to = now.UnixMilli()
+	case statPeriod30Min:
+		from = now.Add(-30 * time.Minute).UnixMilli()
+		to = now.UnixMilli()
+	case statPeriod2Hour:
+		from = now.Add(-2 * time.Hour).UnixMilli()
+		to = now.UnixMilli()
+	case statPeriodDay:
+		from = now.Add(-24 * time.Hour).UnixMilli()
+		to = now.UnixMilli()
+	case statPeriodWeek:
+		from = now.Add(-7 * 24 * time.Hour).UnixMilli()
+		to = now.UnixMilli()
+	case statPeriodMonth, statPeriod1Month:
+		from = now.Add(-30 * 24 * time.Hour).UnixMilli()
+		to = now.UnixMilli()
+	case statPeriodAll:
+		from = 0
+		to = 0
 	}
 
-	span := maxTS.Int64 - minTS.Int64
-	if span < 1 {
-		span = 1
-	}
-	bucket := span / int64(maxPoints)
-	if bucket < 1 {
-		bucket = 1
-	}
-
-	query := `SELECT MIN(ts), AVG(value) FROM dash_stat_samples WHERE ` + where + ` GROUP BY ts / ? ORDER BY 1 ASC`
-	args = append(args, bucket)
-	rows, err := db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []histSample
-	for rows.Next() {
-		var s histSample
-		if err := rows.Scan(&s.TS, &s.Value); err != nil {
-			return nil, err
-		}
-		out = append(out, s)
-	}
-	return out, rows.Err()
+	return loadStatHistoryRange(ctx, db, name, from, to, maxPoints)
 }
 
 // statHistoryChartData holds everything needed to render an AWS-style
@@ -242,6 +287,11 @@ type statHistoryChartData struct {
 	Min      string
 	Max      string
 	Last     string
+	// MinTS/MaxTS are the actual millisecond timestamps of the first and last
+	// sample in the returned data. Used by the frontend for drag-to-zoom so the
+	// selection rectangle maps to the real data range, not the requested range.
+	MinTS int64
+	MaxTS int64
 }
 
 type chartPoint struct {
@@ -385,7 +435,25 @@ func buildStatHistoryChartData(samples []histSample, width, height int) statHist
 		Min:      fmt.Sprintf("%.2f", minVal),
 		Max:      fmt.Sprintf("%.2f", maxVal),
 		Last:     fmt.Sprintf("%.2f", last.Value),
+		MinTS:    samples[0].TS,
+		MaxTS:    samples[len(samples)-1].TS,
 	}
+}
+
+// computeRateOfChange transforms samples into point-to-point deltas.
+// Each value is the difference from the previous sample (value[i] - value[i-1]),
+// not divided by time. The first sample is set to 0 (no previous point).
+func computeRateOfChange(samples []histSample) []histSample {
+	if len(samples) < 2 {
+		return samples
+	}
+	out := make([]histSample, len(samples))
+	out[0] = histSample{TS: samples[0].TS, Value: 0, Label: samples[0].Label}
+	for i := 1; i < len(samples); i++ {
+		delta := samples[i].Value - samples[i-1].Value
+		out[i] = histSample{TS: samples[i].TS, Value: delta, Label: samples[i].Label}
+	}
+	return out
 }
 
 // formatTS renders a unix-milli timestamp, showing the time only when it falls

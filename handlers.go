@@ -27,7 +27,9 @@ type statsViewData struct {
 
 func statsPeriodOptions() []statsPeriodOption {
 	return []statsPeriodOption{
-		{ID: string(statPeriodLive), Label: "Live"},
+		{ID: string(statPeriod5Min), Label: "5 min"},
+		{ID: string(statPeriod30Min), Label: "30 min"},
+		{ID: string(statPeriod2Hour), Label: "2 hour"},
 		{ID: string(statPeriodDay), Label: "1 day"},
 		{ID: string(statPeriodWeek), Label: "1 week"},
 		{ID: string(statPeriodMonth), Label: "1 month"},

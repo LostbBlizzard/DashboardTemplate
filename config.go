@@ -168,6 +168,8 @@ type Settings struct {
 	AdminPassword     string
 	HideAllIfNotAdmin bool
 	SqlCallback       SQLRanCallback
+
+	IconOverride []byte
 }
 
 func (p *Settings) GetRawFileMaping(ctx context.Context, table string, fieldname string, fieldvalue string) (string, error) {

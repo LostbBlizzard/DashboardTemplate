@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,9 @@ import (
 
 //go:embed static/*
 var staticFS embed.FS
+
+//go:embed favicon.png
+var defaltfavicon []byte
 
 //go:embed templates/*
 var templatesFS embed.FS
@@ -70,6 +74,8 @@ func MountDashboard(cfg Settings) error {
 	mux.Handle("POST "+mount+"/sheet/{id}/cell", http.HandlerFunc(d.handleSheetCellUpdate))
 	mux.Handle("GET "+mount+"/static/", http.StripPrefix(mount+"/static/", http.FileServer(http.FS(sub))))
 
+	mux.Handle("GET "+mount+"/favicon.png", http.HandlerFunc(d.GetIcon))
+
 	prev := cfg.Server.Handler
 	if prev == nil {
 		prev = http.DefaultServeMux
@@ -84,6 +90,18 @@ func MountDashboard(cfg Settings) error {
 		prev.ServeHTTP(w, r)
 	})
 	return nil
+}
+
+func (d *dashboard) GetIcon(w http.ResponseWriter, r *http.Request) {
+	iconbytes := defaltfavicon
+	if len(d.cfg.IconOverride) != 0 {
+		iconbytes = d.cfg.IconOverride
+	}
+
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(iconbytes)
 }
 
 type dashboard struct {
@@ -239,10 +257,24 @@ func (d *dashboard) handleStatHistoryChart(w http.ResponseWriter, r *http.Reques
 	if maxPoints < 1 {
 		maxPoints = 1
 	}
-	samples, err := loadStatHistory(ctx, d.cfg.SettingsDB, name, period, maxPoints)
+	fromStr := r.URL.Query().Get("from")
+	toStr := r.URL.Query().Get("to")
+
+	var samples []histSample
+	var err error
+	if fromStr != "" || toStr != "" {
+		from, _ := strconv.ParseInt(fromStr, 10, 64)
+		to, _ := strconv.ParseInt(toStr, 10, 64)
+		samples, err = loadStatHistoryRange(ctx, d.cfg.SettingsDB, name, from, to, maxPoints)
+	} else {
+		samples, err = loadStatHistory(ctx, d.cfg.SettingsDB, name, period, maxPoints)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	if r.URL.Query().Get("rate") == "1" {
+		samples = computeRateOfChange(samples)
 	}
 	if len(samples) == 0 {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

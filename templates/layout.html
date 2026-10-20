@@ -8,11 +8,15 @@
   <title>{{.Shell.Name}}</title>
   <script src="{{.Shell.Mount}}/static/htmx.min.js"></script>
   <link rel="stylesheet" href="{{.Shell.Mount}}/static/dashboard.css">
+  <link rel="icon" type="image/png" href="{{.Shell.Mount}}/favicon.png">
 </head>
 
 <body class="dash-shell">
   <aside class="sidebar">
-    <div class="sidebar-brand">{{.Shell.Name}}</div>
+    <div class="sidebar-brand">
+      <img src="{{.Shell.Mount}}/favicon.png" alt="" class="sidebar-icon">
+      {{.Shell.Name}}
+    </div>
     {{range .Shell.Groups}}
     <div class="nav-group">
       <div class="nav-group-label">{{.Label}}</div>
@@ -46,11 +50,24 @@
         <button class="close-btn" onclick="closeHistory()">×</button>
         <div class="popup-header">
           <h3 id="history-title">History</h3>
-          <div class="zoom-controls">
-            <button class="zoom-btn" onclick="zoomHistory(-1)" title="Zoom out">−</button>
-            <span class="zoom-level" id="zoom-level">1×</span>
-            <button class="zoom-btn" onclick="zoomHistory(1)" title="Zoom in">+</button>
+          <div class="history-toolbar">
+          <select id="history-range-preset" onchange="changeHistoryRange(this.value)">
+            <option value="5m">5 min</option>
+            <option value="30m">30 min</option>
+            <option value="2h">2 hour</option>
+            <option value="1d">1 day</option>
+            <option value="1w">1 week</option>
+            <option value="1M">1 month</option>
+            <option value="all">All time</option>
+            <option value="custom">Custom range</option>
+          </select>
+          <div class="history-nav">
+            <button class="nav-btn" onclick="navigateHistory(-1)" title="Earlier">←</button>
+            <span id="history-range-label">1 day</span>
+            <button class="nav-btn" onclick="navigateHistory(1)" title="Later">→</button>
           </div>
+          <button class="zoom-btn" onclick="toggleRateHistory()" title="Toggle rate of change" id="rate-toggle">Δ</button>
+        </div>
         </div>
         <div id="history-content" class="history-content">
           <p class="muted">Click a stat's history badge to view its history.</p>
@@ -61,17 +78,20 @@
 </body>
 
 <script>
-  let historyZoom = 1;
   let historyStatName = '';
   let historyStatMount = '';
-  let historyStatRange = '';
+  let historyFrom = 0;
+  let historyTo = 0;
+  let historyRangePreset = '1d';
+  let historyRate = false;
 
   function openHistory(el) {
     historyStatName = el.dataset.name;
     historyStatMount = el.dataset.mount;
-    historyStatRange = el.dataset.range;
-    historyZoom = 1;
-    document.getElementById("zoom-level").textContent = "1×";
+    historyRangePreset = '1d';
+    historyRate = false;
+    updateRateToggleButton();
+    setHistoryRangeFromPreset('1d');
     const popup = document.getElementById("history-popup");
     const title = document.getElementById("history-title");
     const content = document.getElementById("history-content");
@@ -81,17 +101,240 @@
     fetchHistoryChart();
   }
 
-  function fetchHistoryChart() {
-    htmx.ajax("GET",
-      historyStatMount + "/stats/" + historyStatName + "/history?range=" + historyStatRange + "&zoom=" + historyZoom,
-      { target: "#history-content" });
+  function setHistoryRangeFromPreset(preset) {
+    historyRangePreset = preset;
+    const now = Date.now();
+    let from = 0;
+    let to = now;
+
+    const select = document.getElementById("history-range-preset");
+    if (select) {
+      select.value = preset;
+    }
+
+    switch (preset) {
+      case '5m': from = now - 5 * 60 * 1000; break;
+      case '30m': from = now - 30 * 60 * 1000; break;
+      case '2h': from = now - 2 * 60 * 60 * 1000; break;
+      case '1d': from = now - 24 * 60 * 60 * 1000; break;
+      case '1w': from = now - 7 * 24 * 60 * 1000; break;
+      case '1M': from = now - 30 * 24 * 60 * 60 * 1000; break;
+      case 'all': from = 0; to = 0; break;
+    }
+    historyFrom = from;
+    historyTo = to;
+    updateHistoryRangeLabel();
   }
 
-  function zoomHistory(delta) {
-    historyZoom = Math.max(0.25, Math.min(4, historyZoom + delta));
-    document.getElementById("zoom-level").textContent = historyZoom + "×";
+  function updateHistoryRangeLabel() {
+    const label = document.getElementById("history-range-label");
+    const select = document.getElementById("history-range-preset");
+    if (label) {
+      if (select && select.value !== 'custom') {
+        label.textContent = select.options[select.selectedIndex].text;
+      } else {
+        label.textContent = 'Custom range';
+      }
+    }
+  }
+
+  function changeHistoryRange(preset) {
+    if (preset === 'custom') {
+      return;
+    }
+    setHistoryRangeFromPreset(preset);
     fetchHistoryChart();
   }
+
+  function navigateHistory(direction) {
+    const rangeMs = historyTo - historyFrom;
+    if (rangeMs <= 0) {
+      return; // "all time" cannot be navigated
+    }
+    const now = Date.now();
+    if (direction < 0) {
+      historyTo = historyFrom;
+      historyFrom = historyFrom - rangeMs;
+      if (historyFrom < 0) {
+        historyFrom = 0;
+      }
+    } else {
+      historyFrom = historyTo;
+      historyTo = historyTo + rangeMs;
+      if (historyTo > now) {
+        historyTo = now;
+        historyFrom = now - rangeMs;
+        if (historyFrom < 0) {
+          historyFrom = 0;
+        }
+      }
+    }
+    const select = document.getElementById("history-range-preset");
+    if (select) {
+      select.value = 'custom';
+    }
+    updateHistoryRangeLabel();
+    fetchHistoryChart();
+  }
+
+  function toggleRateHistory() {
+    historyRate = !historyRate;
+    const btn = document.getElementById("rate-toggle");
+    if (historyRate) {
+      btn.classList.add("active");
+      btn.style.background = "var(--accent)";
+      btn.style.borderColor = "var(--accent)";
+      btn.style.color = "#fff";
+    } else {
+      btn.classList.remove("active");
+      btn.style.background = "";
+      btn.style.borderColor = "";
+      btn.style.color = "";
+    }
+    fetchHistoryChart();
+  }
+
+  function updateRateToggleButton() {
+    const btn = document.getElementById("rate-toggle");
+    if (btn) {
+      btn.classList.remove("active");
+      btn.style.background = "";
+      btn.style.borderColor = "";
+      btn.style.color = "";
+    }
+  }
+
+  function fetchHistoryChart() {
+    let url = historyStatMount + "/stats/" + historyStatName + "/history";
+    const params = [];
+    if (historyRangePreset !== 'custom' && historyRangePreset !== 'all') {
+      params.push("range=" + encodeURIComponent(historyRangePreset));
+    }
+    if (historyFrom > 0) {
+      params.push("from=" + historyFrom);
+    }
+    if (historyTo > 0) {
+      params.push("to=" + historyTo);
+    }
+    if (historyRate) {
+      params.push("rate=1");
+    }
+    if (params.length > 0) {
+      url += "?" + params.join("&");
+    }
+    htmx.ajax("GET", url, {target: "#history-content"});
+  }
+
+  function changeStatsRange(preset) {
+    const select = document.getElementById("stats-range-preset");
+    const mount = select?.dataset?.mount || "/dashboard";
+    htmx.ajax("GET",
+      mount + "/view/stats?range=" + encodeURIComponent(preset),
+      {target: "#main"});
+  }
+
+  // Keep sidebar active state in sync after htmx swaps the main content.
+  document.body.addEventListener("htmx:afterSwap", function () {
+    const currentPath = window.location.pathname;
+    document.querySelectorAll(".nav-link").forEach(function (link) {
+      const href = link.getAttribute("href");
+      if (href && currentPath === href) {
+        link.classList.add("active");
+      } else {
+        link.classList.remove("active");
+      }
+    });
+  });
+
+  function closeHistory(event) {
+    if (!event || event.target === event.currentTarget) {
+      document.getElementById("history-popup")
+        .classList.remove("open");
+    }
+  }
+
+  // Drag-to-zoom: draw a rectangle on the history chart to select a time window.
+  // Uses event delegation on #history-content because HTMX swaps its innerHTML.
+  let dragStartX = null;
+  let dragRect = null;
+
+  const historyContent = document.getElementById("history-content");
+  if (historyContent) {
+    historyContent.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) {
+        return;
+      }
+      const svg = e.target.closest("svg.history-chart");
+      if (!svg) {
+        return;
+      }
+      const rect = svg.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      dragStartX = x;
+
+      dragRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      dragRect.setAttribute("class", "selection-rect");
+      dragRect.setAttribute("x", String(x));
+      dragRect.setAttribute("y", "0");
+      dragRect.setAttribute("width", "0");
+      dragRect.setAttribute("height", svg.getAttribute("height") || "210");
+      svg.appendChild(dragRect);
+    });
+  }
+
+  document.addEventListener("mousemove", function (e) {
+    if (dragStartX === null || !dragRect) {
+      return;
+    }
+    const svg = dragRect.ownerSVGElement;
+    if (!svg) {
+      return;
+    }
+    const rect = svg.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const width = x - dragStartX;
+    if (Math.abs(width) > 4) {
+      dragRect.setAttribute("x", String(Math.min(dragStartX, x)));
+      dragRect.setAttribute("width", String(Math.abs(width)));
+    }
+  });
+
+  document.addEventListener("mouseup", function () {
+    if (dragStartX === null) {
+      return;
+    }
+
+    const svg = dragRect ? dragRect.ownerSVGElement : null;
+    if (svg && dragRect) {
+      const rectWidth = parseFloat(dragRect.getAttribute("width"));
+      if (rectWidth > 4) {
+        const svgRect = svg.getBoundingClientRect();
+        const dragRectX = parseFloat(dragRect.getAttribute("x"));
+
+        const minTs = parseInt(svg.getAttribute("data-min-ts")) || 0;
+        const maxTs = parseInt(svg.getAttribute("data-max-ts")) || 0;
+        const dataSpan = maxTs - minTs;
+
+        const startRel = dragRectX / svgRect.width;
+        const endRel = (dragRectX + rectWidth) / svgRect.width;
+
+        if (dataSpan > 0) {
+          historyFrom = Math.round(minTs + startRel * dataSpan);
+          historyTo = Math.round(minTs + endRel * dataSpan);
+        }
+
+        const select = document.getElementById("history-range-preset");
+        if (select) {
+          select.value = 'custom';
+        }
+        updateHistoryRangeLabel();
+        fetchHistoryChart();
+      }
+      dragRect.remove();
+    }
+    dragStartX = null;
+    dragRect = null;
+  });
 
   function openDynamicStats(el) {
     const popup = document.getElementById("history-popup");
@@ -102,14 +345,7 @@
     popup.classList.add("open");
     htmx.ajax("GET",
       el.dataset.mount + "/view/dynamic-stats/" + el.dataset.name,
-      { target: "#history-content" });
-  }
-
-  function closeHistory(event) {
-    if (!event || event.target === event.currentTarget) {
-      document.getElementById("history-popup")
-        .classList.remove("open");
-    }
+      {target: "#history-content"});
   }
 
   // Custom tooltip for history chart points.
@@ -155,8 +391,53 @@
   }
 
   function escapeHtml(s) {
-    return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    return s.replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
   }
+
+  // Drag-to-pan through the history chart.
+  // Uses event delegation on #history-content (persists across HTMX swaps)
+  // because .history-scroll is destroyed and recreated on every chart fetch.
+  let dragState = null; // { container, startX, startScrollLeft }
+
+  if (historyContent) {
+    historyContent.addEventListener("mousedown", function (e) {
+      if (e.button !== 0) {
+        return;
+      }
+      const container = e.target.closest(".history-scroll");
+      if (!container) {
+        return;
+      }
+      if (e.target.closest("button, a, input, select")) {
+        return;
+      }
+      dragState = {
+        container,
+        startX: e.clientX,
+        startScrollLeft: container.scrollLeft,
+      };
+      container.style.cursor = "grabbing";
+      container.classList.add("dragging");
+    });
+  }
+
+  document.addEventListener("mousemove", function (e) {
+    if (!dragState) {
+      return;
+    }
+    const dx = e.clientX - dragState.startX;
+    if (Math.abs(dx) > 2) {
+      dragState.container.scrollLeft = dragState.startScrollLeft - dx;
+    }
+  });
+
+  document.addEventListener("mouseup", function () {
+    if (dragState) {
+      dragState.container.style.cursor = "";
+      dragState.container.classList.remove("dragging");
+    }
+    dragState = null;
+  });
 </script>
 
 </html>
