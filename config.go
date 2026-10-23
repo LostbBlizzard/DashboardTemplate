@@ -151,6 +151,16 @@ type RawFilesheetMaping struct {
 	Callback RawFileURL
 }
 
+// DBList registers an external database whose tables can be browsed in
+// spreadsheet format from the dashboard. Each entry names a *sql.DB; the
+// dashboard lists that database's tables in the "Databases" sidebar group and
+// renders any selected table as a read-only sheet (same UI as the configured
+// SpreadsheetObjects).
+type DBList struct {
+	Name string
+	DB   *sql.DB
+}
+
 // Settings holds everything needed to mount the HTMX dashboard on an http.Server.
 type Settings struct {
 	Server        *http.Server
@@ -161,6 +171,7 @@ type Settings struct {
 	Controls      []DashControl
 	RawFileMaping []RawFilesheetMaping
 	UploadFile    UploadFileCallback
+	DBList        []DBList
 	DataDB        *sql.DB
 	SettingsDB    *sql.DB
 	MountPath     string

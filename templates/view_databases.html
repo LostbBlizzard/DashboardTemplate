@@ -1,0 +1,12 @@
+<div class="view-head">
+  <h1>Databases</h1>
+</div>
+{{if .Databases}}
+<ul class="db-list">
+{{range .Databases}}
+  <li><a href="{{$.Mount}}/view/databases/{{.Name}}">{{.Name}}</a></li>
+{{end}}
+</ul>
+{{else}}
+<p class="muted">No databases configured.</p>
+{{end}}

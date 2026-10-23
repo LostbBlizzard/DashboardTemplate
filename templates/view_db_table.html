@@ -1,0 +1,10 @@
+<div class="view-head">
+  <h1>{{.Table}}</h1>
+  <div class="view-actions">
+    <a class="link-btn" href="{{.Mount}}/view/databases/{{.DBName}}">← Back to {{.DBName}}</a>
+  </div>
+</div>
+<div class="sheet-wrap" hx-get="{{.Mount}}/sheet/dblist:{{.DBName}}:{{.Table}}{{if .TZ}}?tz={{.TZ}}{{end}}"
+  hx-trigger="load" hx-swap="innerHTML">
+  <p class="muted">Loading table…</p>
+</div>

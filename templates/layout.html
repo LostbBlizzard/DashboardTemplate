@@ -43,6 +43,11 @@
       {{if eq .Shell.ActiveView "sql"}}{{template "view_sql.html" .Inner}}{{end}}
       {{if eq .Shell.ActiveView "controls"}}{{template "view_controls.html" .Inner}}{{end}}
       {{if eq .Shell.ActiveView "admin"}}{{template "view_admin_layout.html" .Inner}}{{end}}
+      {{if eq .Shell.ActiveView "databases"}}
+        {{if eq .Shell.ActiveID ""}}{{template "view_databases.html" .Inner}}{{end}}
+        {{if ne .Shell.ActiveID ""}}{{template "view_db_tables.html" .Inner}}{{end}}
+      {{end}}
+      {{if eq .Shell.ActiveView "dbtable"}}{{template "view_db_table.html" .Inner}}{{end}}
     </main>
 
     <div id="history-popup" class="popup-overlay" onclick="closeHistory(event)">

@@ -63,6 +63,14 @@ func (d *dashboard) buildShell(r *http.Request, activeView, activeID string) she
 		}
 		groups["tools"] = append(groups["tools"], tools...)
 
+		// Databases sidebar group: one entry per database in Settings.DBList.
+		for _, db := range d.cfg.DBList {
+			groups["databases"] = append(groups["databases"], navItem{
+				Kind: "databases", ID: db.Name, Label: db.Name,
+				Path: d.mount + "/view/databases/" + db.Name,
+			})
+		}
+
 		for _, g := range p.NavGroups {
 			items := groups[g.ID]
 			if len(items) == 0 {
@@ -71,9 +79,14 @@ func (d *dashboard) buildShell(r *http.Request, activeView, activeID string) she
 			sort.Slice(items, func(i, j int) bool { return items[i].Label < items[j].Label })
 			ng = append(ng, navGroupView{Label: g.Label, Items: items})
 		}
+		// Databases group, listed explicitly for a stable position after the defaults.
+		if items := groups["databases"]; len(items) > 0 {
+			sort.Slice(items, func(i, j int) bool { return items[i].Label < items[j].Label })
+			ng = append(ng, navGroupView{Label: "Databases", Items: items})
+		}
 		// Custom groups from stats/sheets not in default ids
 		for gid, items := range groups {
-			if gid == "metrics" || gid == "data" || gid == "tools" {
+			if gid == "metrics" || gid == "data" || gid == "tools" || gid == "databases" {
 				continue
 			}
 			if len(items) == 0 {

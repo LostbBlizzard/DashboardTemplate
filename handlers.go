@@ -271,8 +271,15 @@ type sheetPageData struct {
 }
 
 func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
-
 	id := r.PathValue("id")
+
+	// dblist:<db>:<table> is the read-only spreadsheet view of a table from a
+	// database registered in Settings.DBList.
+	if dbName, tableName, ok := sheetListID(id); ok {
+		d.handleDBSpreadsheet(w, r, dbName, tableName)
+		return
+	}
+
 	p := d.snapshotPersisted()
 	var obj *SpreadsheetObject
 	for i := range p.Objects {
@@ -295,67 +302,7 @@ func (d *dashboard) handleSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// tz=utc shows timestamps exactly as stored in the database; any other
-	// value (the default) converts them to local time.
-	tz := r.URL.Query().Get("tz")
-
-	editMode := r.URL.Query().Get("edit") == "1"
-	if editMode {
-		if !d.adminRequired(w, r) {
-			return
-		}
-	}
-
-	uploadMode := r.URL.Query().Get("upload") == "1"
-	if uploadMode {
-		if !d.adminRequired(w, r) {
-			return
-		}
-	}
-
-	page := parseIntDefault(r.URL.Query().Get("page"), 1)
-	if page < 1 {
-		page = 1
-	}
-
-	sortField := r.URL.Query().Get("sort")
-	if sortField == "" {
-		sortField = obj.SortField
-	}
-	sortDir := r.URL.Query().Get("dir")
-	if sortDir == "" {
-		sortDir = obj.SortDirection
-	}
-
-	searchCol := r.URL.Query().Get("search_col")
-	if searchCol != "" && !isSafeIdent(searchCol) {
-		searchCol = ""
-	}
-	searchVal := r.URL.Query().Get("search_val")
-
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-
-	table, err := querySpreadsheet(ctx, db, *obj, p.cfg, page, sortField, sortDir, searchCol, searchVal, tz)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	table.Mount = d.mount
-	table.ObjectID = id
-	table.EditMode = editMode && obj.Editable
-	table.UploadMode = uploadMode && obj.Editable
-	table.CanEdit = obj.Editable && (d.cfg.AdminPassword == "" || d.validAdminSession(r))
-	table.SearchCol = searchCol
-	table.SearchVal = searchVal
-	if table.SearchCol == "" && len(table.Columns) > 0 {
-		table.SearchCol = table.Columns[0]
-	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := d.templates.ExecuteTemplate(w, "sheet.html", table); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-	}
+	d.renderSheetView(w, r, db, *obj, id)
 }
 
 func parseIntDefault(s string, def int) int {

@@ -1,0 +1,15 @@
+<div class="view-head">
+  <h1>{{.DBName}}</h1>
+  <div class="view-actions">
+    <a class="link-btn" href="{{.Mount}}/view/databases">← Databases</a>
+  </div>
+</div>
+{{if .Tables}}
+<ul class="db-list">
+{{range .Tables}}
+  <li><a href="{{$.Mount}}/view/databases/{{$.DBName}}/table/{{.}}">{{.}}</a></li>
+{{end}}
+</ul>
+{{else}}
+<p class="muted">No tables found.</p>
+{{end}}
