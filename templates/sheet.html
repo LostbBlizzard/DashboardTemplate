@@ -40,6 +40,11 @@
     {{end}}
   </div>
 </div>
+{{if .EditMode}}
+<div class="sheet-actions">
+  <button type="button" class="btn primary" onclick="openAddRowPopup('{{.Mount}}', '{{.ObjectID}}')">Add row</button>
+</div>
+{{end}}
 <div class="sheet-scroll">
   <table class="sheet">
     <thead>
@@ -56,6 +61,9 @@
             hx-target="closest .sheet-wrap" hx-swap="innerHTML">{{.}}</a>
         </th>
         {{end}}
+        {{end}}
+        {{if $.EditMode}}
+        <th class="sheet-delete-header"></th>
         {{end}}
       </tr>
     </thead>
@@ -91,6 +99,14 @@
           {{end}}
 
           {{end}}
+        </td>
+        {{end}}
+        {{if $.EditMode}}
+        <td class="sheet-delete-cell">
+          <button hx-post="{{$.Mount}}/sheet/{{$.ObjectID}}/row/{{$row.PK}}/delete?{{$.Query}}"
+            hx-target=".sheet-wrap" hx-swap="innerHTML"
+            onclick="return confirm('Delete this row?')"
+            class="btn link-btn" style="color:#c00;padding:0.1rem 0.5rem;">Delete</button>
         </td>
         {{end}}
       </tr>

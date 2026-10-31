@@ -39,7 +39,8 @@ func statsPeriodOptions() []statsPeriodOption {
 
 func (d *dashboard) statsViewFromRequest(r *http.Request) statsViewData {
 	groups := d.snapshotPersisted().statsGrouped()
-	if !d.can_beviewed(r) {
+	viewable := d.can_beviewed(r)
+	if !viewable {
 		groups = []statGroupView{}
 	}
 	hasBG := false
@@ -53,9 +54,14 @@ func (d *dashboard) statsViewFromRequest(r *http.Request) statsViewData {
 	}
 	period := parseStatPeriod(r.URL.Query().Get("range"))
 
-	dynStats := make([]DynamicDashStat, 0, len(d.dynstats))
-	for _, s := range d.dynstats {
-		dynStats = append(dynStats, s)
+	// Dynamic stats are part of the locked overview: hide them when the
+	// dashboard is hidden from non-admin viewers (password required).
+	var dynStats []DynamicDashStat
+	if viewable {
+		dynStats = make([]DynamicDashStat, 0, len(d.dynstats))
+		for _, s := range d.dynstats {
+			dynStats = append(dynStats, s)
+		}
 	}
 
 	return statsViewData{

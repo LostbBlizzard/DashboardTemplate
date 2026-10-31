@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +29,8 @@ type dbTablePageData struct {
 	DBName string
 	Table  string
 	TZ     string
+	// Admin is true when the viewer has admin access (always when no password).
+	Admin bool
 }
 
 // findDB returns the *sql.DB registered under name in cfg.DBList, or nil.
@@ -118,6 +122,39 @@ func (d *dashboard) renderSheetView(w http.ResponseWriter, r *http.Request, db *
 		table.SearchCol = table.Columns[0]
 	}
 
+	// UploadMap lists columns that accept a file upload via RawFilesheetMaping,
+	// so the add-row form can offer a file input next to those fields.
+	table.UploadMap = make(map[string]bool)
+	for _, c := range table.Columns {
+		if d.cfg.HasRawFileMaping(obj.Table, c) {
+			table.UploadMap[c] = true
+		}
+	}
+
+	// Query reproduces the current sheet state so row insert/delete links can
+	// return the user to the same sort/page/search/tz view.
+	vals := url.Values{}
+	if editMode {
+		vals.Set("edit", "1")
+	}
+	if sortField != "" {
+		vals.Set("sort", sortField)
+	}
+	if sortDir != "" {
+		vals.Set("dir", sortDir)
+	}
+	vals.Set("page", strconv.Itoa(page))
+	if searchCol != "" {
+		vals.Set("search_col", searchCol)
+	}
+	if searchVal != "" {
+		vals.Set("search_val", searchVal)
+	}
+	if tz != "" {
+		vals.Set("tz", tz)
+	}
+	table.Query = vals.Encode()
+
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := d.templates.ExecuteTemplate(w, "sheet.html", table); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -183,6 +220,7 @@ func (d *dashboard) handleViewDBTable(w http.ResponseWriter, r *http.Request) {
 		DBName: dbName,
 		Table:  tableName,
 		TZ:     r.URL.Query().Get("tz"),
+		Admin:  d.validAdminSession(r) || d.cfg.AdminPassword == "",
 	}
 	d.renderView(w, r, "dbtable", dbName, data, "view_db_table.html")
 }
@@ -202,10 +240,12 @@ func (d *dashboard) handleDBSpreadsheet(w http.ResponseWriter, r *http.Request, 
 	}
 
 	obj := SpreadsheetObject{
-		ID:       "dblist:" + dbName + ":" + tableName,
-		Title:    tableName,
-		Table:    tableName,
-		PageSize: 50,
+		ID:          "dblist:" + dbName + ":" + tableName,
+		Title:       tableName,
+		Query:       "SELECT *, rowid AS rowid FROM " + quoteIdent(tableName),
+		PageSize:    50,
+		Editable:    true,
+		PrimaryKey:  "rowid",
 	}
 	d.renderSheetView(w, r, db, obj, obj.ID)
 }

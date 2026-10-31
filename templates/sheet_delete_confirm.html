@@ -1,0 +1,10 @@
+<div class="sheet-delete-confirm">
+  <p>Delete row <strong>{{.PK}}</strong>?</p>
+  <form hx-post="{{.Mount}}/sheet/{{.ObjectID}}/row/{{.PK}}/delete?{{.Query}}&confirm=1"
+    hx-target=".sheet-wrap" hx-swap="innerHTML">
+    <button type="submit" class="btn primary">Confirm</button>
+    <button type="button" class="btn link-btn"
+      hx-get="{{.Mount}}/sheet/{{.ObjectID}}?{{.Query}}"
+      hx-target=".sheet-wrap" hx-swap="innerHTML">Cancel</button>
+  </form>
+</div>

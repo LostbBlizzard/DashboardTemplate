@@ -14,8 +14,6 @@
     <a class="btn" href="{{.Mount}}/view/sheet/{{.ObjectID}}?upload=1&edit=1">ObjectStore as string</a>
     {{end}}
   </div>
-  <div class="view-actions">
-  </div>
   {{end}}
 </div>
 <div class="sheet-wrap"
@@ -23,3 +21,37 @@
   hx-trigger="load" hx-swap="innerHTML">
   <p class="muted">Loading table…</p>
 </div>
+
+<div id="add-row-popup" class="popup-overlay" onclick="closeAddRowPopup(event)">
+  <div class="popup" onclick="event.stopPropagation()">
+    <button class="close-btn" onclick="closeAddRowPopup()">×</button>
+    <h3>Add row</h3>
+    <div id="add-row-content"></div>
+  </div>
+</div>
+
+<script>
+  function openAddRowPopup(mount, objectID) {
+    const popup = document.getElementById("add-row-popup");
+    const content = document.getElementById("add-row-content");
+    content.innerHTML = '<p class="muted">Loading…</p>';
+    popup.classList.add("open");
+    htmx.ajax("GET", mount + "/sheet/" + objectID + "/add-row-form" + location.search, {target: "#add-row-content"});
+  }
+
+  function closeAddRowPopup(event) {
+    if (!event || event.target === event.currentTarget) {
+      document.getElementById("add-row-popup").classList.remove("open");
+    }
+  }
+
+  // Close the add-row popup when the sheet is re-rendered (for example after a row
+  // insert replaces .sheet-wrap). The popup lives outside .sheet-wrap so it
+  // survives the swap itself.
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    const target = e.detail && e.detail.target;
+    if (target && target.classList && target.classList.contains("sheet-wrap")) {
+      closeAddRowPopup();
+    }
+  });
+</script>

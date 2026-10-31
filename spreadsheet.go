@@ -61,9 +61,16 @@ type sheetView struct {
 	SearchCol string
 	// SearchVal is the active search value.
 	SearchVal string
+	// Query is the current sheet query string (edit=1, sort, page, search, tz)
+	// used by row insert/delete links to preserve the current view state.
+	Query string
 	// TZ is the active time display mode: "utc" shows stored values as-is,
 	// anything else (default) converts stored UTC times to local time.
 	TZ string
+	// UploadMap lists column names that accept a file upload via
+	// RawFilesheetMaping, so the add-row form can offer a file input next to
+	// those fields.
+	UploadMap map[string]bool
 }
 
 // tz is "utc" to show stored timestamps as-is; any other value (default)
@@ -96,14 +103,15 @@ func querySpreadsheet(ctx context.Context, db *sql.DB, obj SpreadsheetObject, cf
 	case strings.TrimSpace(obj.Query) != "":
 		q := strings.TrimSpace(obj.Query)
 		hasLimit := strings.Contains(strings.ToUpper(q), "LIMIT")
+		sub := fmt.Sprintf("(%s) AS _dash_sub", q)
 		if sortField != "" && isSafeIdent(sortField) {
-			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub%s ORDER BY %s %s LIMIT ? OFFSET ?", q, where, sortField, dir)
+			query = fmt.Sprintf("SELECT * FROM %s %s ORDER BY %s %s LIMIT ? OFFSET ?", sub, where, sortField, dir)
 			args = append(args, pageSize+1, offset)
 		} else if !hasLimit {
-			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub%s LIMIT ? OFFSET ?", q, where)
+			query = fmt.Sprintf("SELECT * FROM %s %s LIMIT ? OFFSET ?", sub, where)
 			args = append(args, pageSize+1, offset)
 		} else {
-			query = fmt.Sprintf("SELECT * FROM (%s) AS _dash_sub%s", q, where)
+			query = fmt.Sprintf("SELECT * FROM %s %s", sub, where)
 		}
 	case obj.Table != "":
 		if !isSafeIdent(obj.Table) {

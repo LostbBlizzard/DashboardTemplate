@@ -195,3 +195,14 @@ func (p *Settings) GetRawFileMaping(ctx context.Context, table string, fieldname
 
 	return "", nil
 }
+
+// HasRawFileMaping reports whether a RawFilesheetMaping is registered for the
+// given table and field, so the UI can offer a file upload for that column.
+func (p *Settings) HasRawFileMaping(table, fieldname string) bool {
+	for _, item := range p.RawFileMaping {
+		if item.Table == table && slices.Contains(item.Fields, fieldname) {
+			return true
+		}
+	}
+	return false
+}

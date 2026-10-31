@@ -1,10 +1,14 @@
 <div class="view-head">
   <h1>{{.Table}}</h1>
   <div class="view-actions">
-    <a class="link-btn" href="{{.Mount}}/view/databases/{{.DBName}}">← Back to {{.DBName}}</a>
+    <a class="link-btn" href="{{$.Mount}}/view/databases/{{.DBName}}">← Back to {{.DBName}}</a>
+    {{if .Admin}}
+    <a class="btn" href="{{$.Mount}}/sheet/dblist:{{.DBName}}:{{.Table}}?edit=1{{if .TZ}}&tz={{.TZ}}{{end}}">Edit mode</a>
+    {{end}}
   </div>
 </div>
-<div class="sheet-wrap" hx-get="{{.Mount}}/sheet/dblist:{{.DBName}}:{{.Table}}{{if .TZ}}?tz={{.TZ}}{{end}}"
+<div class="sheet-wrap"
+  hx-get="{{$.Mount}}/sheet/dblist:{{.DBName}}:{{.Table}}{{if .TZ}}?tz={{.TZ}}{{end}}"
   hx-trigger="load" hx-swap="innerHTML">
   <p class="muted">Loading table…</p>
 </div>

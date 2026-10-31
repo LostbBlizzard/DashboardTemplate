@@ -74,7 +74,10 @@ func MountDashboard(cfg Settings) error {
 	mux.Handle("GET "+mount+"/view/databases/{db}", http.HandlerFunc(d.handleViewDBTables))
 	mux.Handle("GET "+mount+"/view/databases/{db}/table/{table}", http.HandlerFunc(d.handleViewDBTable))
 	mux.Handle("GET "+mount+"/sheet/{id}", http.HandlerFunc(d.handleSheet))
+	mux.Handle("GET "+mount+"/sheet/{id}/add-row-form", http.HandlerFunc(d.handleSheetAddRowForm))
 	mux.Handle("POST "+mount+"/sheet/{id}/cell", http.HandlerFunc(d.handleSheetCellUpdate))
+	mux.Handle("POST "+mount+"/sheet/{id}/row", http.HandlerFunc(d.handleSheetRowInsert))
+	mux.Handle("POST "+mount+"/sheet/{id}/row/{pk}/delete", http.HandlerFunc(d.handleSheetRowDelete))
 	mux.Handle("GET "+mount+"/static/", http.StripPrefix(mount+"/static/", http.FileServer(http.FS(sub))))
 
 	mux.Handle("GET "+mount+"/favicon.png", http.HandlerFunc(d.GetIcon))

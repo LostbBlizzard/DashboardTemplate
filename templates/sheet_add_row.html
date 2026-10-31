@@ -1,0 +1,26 @@
+{{define "sheet_add_row.html"}}
+<form hx-post="{{.Mount}}/sheet/{{.ObjectID}}/row{{if .Query}}?{{.Query}}{{end}}"
+    hx-encoding="multipart/form-data"
+    hx-target=".sheet-wrap" hx-swap="innerHTML">
+  <div class="row-fields">
+    {{range .Columns}}
+    {{if ne . $.PKColumn}}
+    <div class="field">
+      <label>{{.}}</label>
+      {{if index $.UploadMap .}}
+      <!-- A RawFileMaping column stores an uploaded file reference, so a single
+           file input is enough: no separate text field for the same column. -->
+      <input type="file" name="{{.}}-file" class="file-input" title="Upload file">
+      {{else}}
+      <input name="{{.}}" placeholder="{{.}}">
+      {{end}}
+    </div>
+    {{end}}
+    {{end}}
+  </div>
+  <div class="row-actions">
+    <button type="submit" class="btn primary">Add row</button>
+    <button type="button" class="btn link-btn" onclick="closeAddRowPopup()">Cancel</button>
+  </div>
+</form>
+{{end}}
