@@ -178,7 +178,10 @@ type Settings struct {
 	// AdminPassword, when non-empty, protects SQL console, sheet edit mode, layout changes, and control POSTs.
 	AdminPassword     string
 	HideAllIfNotAdmin bool
-	SqlCallback       SQLRanCallback
+	// SecureCookies marks the admin session cookie Secure. Enable it whenever
+	// the dashboard is served over HTTPS.
+	SecureCookies bool
+	SqlCallback   SQLRanCallback
 
 	IconOverride []byte
 }

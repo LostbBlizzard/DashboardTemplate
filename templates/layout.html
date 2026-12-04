@@ -255,6 +255,8 @@
     if (!event || event.target === event.currentTarget) {
       document.getElementById("history-popup")
         .classList.remove("open");
+      // Clear the body so a self-refreshing dynamic stats view stops polling.
+      document.getElementById("history-content").innerHTML = "";
     }
   }
 

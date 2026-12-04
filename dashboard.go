@@ -122,6 +122,10 @@ type dashboard struct {
 	series       map[string][]float64
 	seriesMu     sync.Mutex
 	loginLimiter *loginLimiter
+	// sessionsMu guards sessions, the live operator sessions held in this
+	// process so a cookie can be revoked on sign-out.
+	sessionsMu sync.Mutex
+	sessions   map[string]time.Time
 }
 
 func newDashboard(cfg Settings, mount string) (*dashboard, error) {
@@ -192,6 +196,7 @@ func newDashboard(cfg Settings, mount string) (*dashboard, error) {
 		dynstats:     dynstats,
 		controls:     controls,
 		loginLimiter: newLoginLimiter(),
+		sessions:     make(map[string]time.Time),
 		series:       make(map[string][]float64),
 	}
 	d.startBackgroundStats()
@@ -246,7 +251,23 @@ func (d *dashboard) can_beviewed(r *http.Request) bool {
 	return true
 }
 
+// requireView gates a read handler. When the dashboard is hidden from
+// non-admins it writes the sign-in prompt and reports false, so handlers never
+// answer with an empty page.
+func (d *dashboard) requireView(w http.ResponseWriter, r *http.Request) bool {
+	if d.can_beviewed(r) {
+		return true
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusUnauthorized)
+	_ = d.templates.ExecuteTemplate(w, "login_fragment.html", shellData{Mount: d.mount, Error: "Sign in required"})
+	return false
+}
+
 func (d *dashboard) handleStatHistoryChart(w http.ResponseWriter, r *http.Request) {
+	if !d.requireView(w, r) {
+		return
+	}
 	name := r.PathValue("name")
 	stat, ok := d.statByName(name)
 	if !ok {
@@ -310,6 +331,9 @@ func (d *dashboard) handleStatHistoryChart(w http.ResponseWriter, r *http.Reques
 }
 
 func (d *dashboard) handleStatLabelFragment(w http.ResponseWriter, r *http.Request) {
+	if !d.requireView(w, r) {
+		return
+	}
 	name := r.PathValue("name")
 	stat, ok := d.dynStatByName(name)
 	if !ok {
@@ -342,6 +366,13 @@ type dynStatGroupView struct {
 	Stats     []dynStatItemView
 }
 
+type dynStatsView struct {
+	Mount    string
+	Name     string
+	Interval time.Duration
+	Groups   []dynStatGroupView
+}
+
 type dynStatItemView struct {
 	Name  string
 	Value string
@@ -349,6 +380,9 @@ type dynStatItemView struct {
 }
 
 func (d *dashboard) handleViewDynamicStats(w http.ResponseWriter, r *http.Request) {
+	if !d.requireView(w, r) {
+		return
+	}
 	name := r.PathValue("name")
 	stat, ok := d.dynStatByName(name)
 	if !ok {
@@ -400,12 +434,11 @@ func (d *dashboard) handleViewDynamicStats(w http.ResponseWriter, r *http.Reques
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := d.templates.ExecuteTemplate(w, "view_dynamic_stats.html", struct {
-		Name   string
-		Groups []dynStatGroupView
-	}{
-		Name:   stat.Name,
-		Groups: dynGroups,
+	if err := d.templates.ExecuteTemplate(w, "view_dynamic_stats.html", dynStatsView{
+		Mount:    d.mount,
+		Name:     stat.Name,
+		Interval: stat.Interval,
+		Groups:   dynGroups,
 	}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}

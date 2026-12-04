@@ -90,7 +90,7 @@ func (d *dashboard) handleViewStats(w http.ResponseWriter, r *http.Request) {
 func (d *dashboard) handleViewSheet(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 
-	if !d.can_beviewed(r) {
+	if !d.requireView(w, r) {
 		return
 	}
 
@@ -171,6 +171,9 @@ type statFragmentData struct {
 }
 
 func (d *dashboard) handleStatFragment(w http.ResponseWriter, r *http.Request) {
+	if !d.requireView(w, r) {
+		return
+	}
 	name := r.PathValue("name")
 	stat, ok := d.statByName(name)
 	if !ok {

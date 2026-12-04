@@ -1,8 +1,14 @@
 {{define "view_dynamic_stats.html"}}
-<div class="dyn-stats-popup">
+<div class="dyn-stats-popup"
+  hx-get="{{.Mount}}/view/dynamic-stats/{{.Name}}"
+  hx-trigger="every {{.Interval}}"
+  hx-swap="outerHTML">
   <div class="dyn-stats-header">
     <span class="dyn-stats-name">{{.Name}}</span>
   </div>
+  {{if not .Groups}}
+  <p class="muted">Nothing to show.</p>
+  {{end}}
   {{range .Groups}}
   <div class="dyn-stats-group">
     {{if .Groupname}}<h4 class="dyn-stats-group-title">{{.Groupname}}</h4>{{end}}

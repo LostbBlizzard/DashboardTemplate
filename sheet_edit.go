@@ -39,15 +39,14 @@ func (d *dashboard) handleSheetCellUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	err := r.ParseMultipartForm(32 << 20)
-	if err != nil {
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	pk := r.FormValue("pk")
 	column := r.FormValue("column")
 	value := r.FormValue("value")
-	println(pk)
 	if pk == "" || column == "" {
 		http.Error(w, "missing pk or column", http.StatusBadRequest)
 		return

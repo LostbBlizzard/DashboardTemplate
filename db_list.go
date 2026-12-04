@@ -162,7 +162,7 @@ func (d *dashboard) renderSheetView(w http.ResponseWriter, r *http.Request, db *
 }
 
 func (d *dashboard) handleViewDatabases(w http.ResponseWriter, r *http.Request) {
-	if !d.can_beviewed(r) {
+	if !d.requireView(w, r) {
 		return
 	}
 	data := databasesViewData{
@@ -173,7 +173,7 @@ func (d *dashboard) handleViewDatabases(w http.ResponseWriter, r *http.Request) 
 }
 
 func (d *dashboard) handleViewDBTables(w http.ResponseWriter, r *http.Request) {
-	if !d.can_beviewed(r) {
+	if !d.requireView(w, r) {
 		return
 	}
 	dbName := r.PathValue("db")
@@ -201,7 +201,7 @@ func (d *dashboard) handleViewDBTables(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *dashboard) handleViewDBTable(w http.ResponseWriter, r *http.Request) {
-	if !d.can_beviewed(r) {
+	if !d.requireView(w, r) {
 		return
 	}
 	dbName := r.PathValue("db")
@@ -226,7 +226,7 @@ func (d *dashboard) handleViewDBTable(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *dashboard) handleDBSpreadsheet(w http.ResponseWriter, r *http.Request, dbName, tableName string) {
-	if !d.can_beviewed(r) {
+	if !d.requireView(w, r) {
 		return
 	}
 	db := d.findDB(dbName)
@@ -240,12 +240,12 @@ func (d *dashboard) handleDBSpreadsheet(w http.ResponseWriter, r *http.Request, 
 	}
 
 	obj := SpreadsheetObject{
-		ID:          "dblist:" + dbName + ":" + tableName,
-		Title:       tableName,
-		Query:       "SELECT *, rowid AS rowid FROM " + quoteIdent(tableName),
-		PageSize:    50,
-		Editable:    true,
-		PrimaryKey:  "rowid",
+		ID:         "dblist:" + dbName + ":" + tableName,
+		Title:      tableName,
+		Query:      "SELECT *, rowid AS rowid FROM " + quoteIdent(tableName),
+		PageSize:   50,
+		Editable:   true,
+		PrimaryKey: "rowid",
 	}
 	d.renderSheetView(w, r, db, obj, obj.ID)
 }

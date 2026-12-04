@@ -1,17 +1,17 @@
 package dashboardtemplate
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/base64"
 	"net"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 )
 
 const sessionCookie = "dash_admin_session"
+
+// adminSessionTTL is how long one signed-in operator session lasts.
+const adminSessionTTL = 24 * time.Hour
 
 func (d *dashboard) adminRequired(w http.ResponseWriter, r *http.Request) bool {
 	if d.cfg.AdminPassword == "" {
@@ -34,31 +34,58 @@ func (d *dashboard) validAdminSession(r *http.Request) bool {
 	if err != nil || c.Value == "" {
 		return false
 	}
-	return verifySessionToken(d.cfg.AdminPassword, c.Value)
+	return d.sessionValid(c.Value)
 }
 
-func signSessionToken(password string) string {
-	exp := time.Now().Add(24 * time.Hour).Unix()
-	payload := strconv.FormatInt(exp, 10)
-	mac := hmac.New(sha256.New, []byte(password))
-	mac.Write([]byte(payload))
-	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	return payload + "." + sig
+// sessionValid reports whether id belongs to a live session in this process.
+// Sessions are random and held server-side, so a cookie cannot be derived from
+// the admin password and signing out can revoke it.
+func (d *dashboard) sessionValid(id string) bool {
+	d.sessionsMu.Lock()
+	defer d.sessionsMu.Unlock()
+	expires, ok := d.sessions[id]
+	if !ok {
+		return false
+	}
+	if time.Now().After(expires) {
+		delete(d.sessions, id)
+		return false
+	}
+	return true
 }
 
-func verifySessionToken(password, token string) bool {
-	parts := strings.Split(token, ".")
-	if len(parts) != 2 {
-		return false
+// startSession records a new random session and returns its id and expiry.
+func (d *dashboard) startSession() (string, time.Time, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", time.Time{}, err
 	}
-	exp, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil || time.Now().Unix() > exp {
-		return false
+	id := base64.RawURLEncoding.EncodeToString(raw)
+	expires := time.Now().Add(adminSessionTTL)
+
+	d.sessionsMu.Lock()
+	defer d.sessionsMu.Unlock()
+	if d.sessions == nil {
+		d.sessions = make(map[string]time.Time)
 	}
-	mac := hmac.New(sha256.New, []byte(password))
-	mac.Write([]byte(parts[0]))
-	expected := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	return hmac.Equal([]byte(expected), []byte(parts[1]))
+	// Drop expired sessions while holding the lock; the map stays small.
+	for token, exp := range d.sessions {
+		if time.Now().After(exp) {
+			delete(d.sessions, token)
+		}
+	}
+	d.sessions[id] = expires
+	return id, expires, nil
+}
+
+// endSession revokes one session id.
+func (d *dashboard) endSession(id string) {
+	if id == "" {
+		return
+	}
+	d.sessionsMu.Lock()
+	delete(d.sessions, id)
+	d.sessionsMu.Unlock()
 }
 
 func clientIP(r *http.Request) string {
@@ -95,25 +122,37 @@ func (d *dashboard) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	d.loginLimiter.RecordSuccess(r.Context(), username, clientIP(r))
 
+	id, expires, err := d.startSession()
+	if err != nil {
+		http.Error(w, "could not start a session", http.StatusInternalServerError)
+		return
+	}
+
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
-		Value:    signSessionToken(d.cfg.AdminPassword),
+		Value:    id,
 		Path:     d.mount + "/",
+		Expires:  expires,
+		MaxAge:   int(adminSessionTTL / time.Second),
 		HttpOnly: true,
+		Secure:   d.cfg.SecureCookies,
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   86400,
 	})
 	w.Header().Set("HX-Redirect", d.mount+"/")
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (d *dashboard) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		d.endSession(c.Value)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
 		Value:    "",
 		Path:     d.mount + "/",
 		MaxAge:   -1,
 		HttpOnly: true,
+		Secure:   d.cfg.SecureCookies,
 	})
 	w.Header().Set("HX-Redirect", d.mount+"/")
 	w.WriteHeader(http.StatusNoContent)

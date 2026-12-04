@@ -50,7 +50,7 @@
           data-name="{{.Name}}"
           data-mount="{{$.Mount}}">details</span>
       </h3>
-      <div class="stat-body" hx-get="{{$.Mount}}/stats/{{.Name}}/label" hx-trigger="load" hx-swap="innerHTML">
+      <div class="stat-body" hx-get="{{$.Mount}}/stats/{{.Name}}/label" hx-trigger="load, every {{.Interval}}" hx-swap="innerHTML">
         <p class="muted">Loading…</p>
       </div>
     </article>
