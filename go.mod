@@ -1,3 +1,3 @@
-module github.com/lostbit/dashboardtemplate
+module github.com/LostbBlizzard/DashboardTemplate
 
 go 1.22
